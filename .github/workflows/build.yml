@@ -1,0 +1,125 @@
+# Builds ArmourForge for Windows, Linux and macOS with Godot's export presets
+# (export_presets.cfg). Runs by hand (Actions > Build > Run workflow) or when a
+# tag like v0.1.0 is pushed; a tag also attaches the builds to a GitHub
+# release. macOS builds are signed and notarised only when the Apple secrets
+# below are set; otherwise they are ad-hoc signed (see docs/building.md).
+name: Build
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+env:
+  GODOT_VERSION: "4.7.1"
+  GODOT_RELEASE: "stable"
+  RCODESIGN_VERSION: "0.29.0"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Cache Godot and export templates
+        id: godot-cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/godot
+            ~/.local/share/godot/export_templates
+          key: godot-${{ env.GODOT_VERSION }}-${{ env.GODOT_RELEASE }}
+
+      - name: Download Godot and export templates
+        if: steps.godot-cache.outputs.cache-hit != 'true'
+        run: |
+          V="${GODOT_VERSION}-${GODOT_RELEASE}"
+          BASE="https://github.com/godotengine/godot-builds/releases/download/$V"
+          mkdir -p ~/godot
+          curl -fsSL -o /tmp/editor.zip "$BASE/Godot_v${V}_linux.x86_64.zip"
+          unzip -q /tmp/editor.zip -d ~/godot
+          mv ~/godot/Godot_v${V}_linux.x86_64 ~/godot/godot
+          curl -fsSL -o /tmp/templates.tpz "$BASE/Godot_v${V}_export_templates.tpz"
+          T=~/.local/share/godot/export_templates/${GODOT_VERSION}.${GODOT_RELEASE}
+          mkdir -p "$T"
+          unzip -q /tmp/templates.tpz -d /tmp/tpl
+          # Only the desktop templates are needed.
+          mv /tmp/tpl/templates/version.txt /tmp/tpl/templates/icudt_godot.dat \
+             /tmp/tpl/templates/windows_*_x86_64*.exe \
+             /tmp/tpl/templates/linux_*.x86_64 \
+             /tmp/tpl/templates/macos.zip "$T/"
+          rm -rf /tmp/tpl /tmp/templates.tpz /tmp/editor.zip
+
+      - name: Import project
+        run: ~/godot/godot --headless --import
+
+      - name: Export
+        run: |
+          mkdir -p build/windows build/linux build/macos
+          ~/godot/godot --headless --export-release "Windows" build/windows/ArmourForge.exe
+          ~/godot/godot --headless --export-release "Linux" build/linux/ArmourForge.x86_64
+          ~/godot/godot --headless --export-release "macOS" build/macos/ArmourForge.zip
+          test -s build/windows/ArmourForge.exe
+          test -s build/linux/ArmourForge.x86_64
+          test -s build/macos/ArmourForge.zip
+
+      - name: Sign and notarise macOS app
+        env:
+          MACOS_CERTIFICATE_P12_BASE64: ${{ secrets.MACOS_CERTIFICATE_P12_BASE64 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_KEY_P8_BASE64: ${{ secrets.APPLE_API_KEY_P8_BASE64 }}
+        run: |
+          cd build/macos
+          unzip -q ArmourForge.zip && rm ArmourForge.zip
+          if [ -z "$MACOS_CERTIFICATE_P12_BASE64" ]; then
+            echo "::warning::No Apple certificate secret set: the macOS app is ad-hoc signed only and Gatekeeper will block it on other Macs until it is allowed in System Settings."
+            exit 0
+          fi
+          curl -fsSL "https://github.com/indygreg/apple-platform-rs/releases/download/apple-codesign%2F${RCODESIGN_VERSION}/apple-codesign-${RCODESIGN_VERSION}-x86_64-unknown-linux-musl.tar.gz" \
+            | tar -xz --strip-components=1 -C /tmp
+          umask 077
+          echo "$MACOS_CERTIFICATE_P12_BASE64" | base64 -d > "$RUNNER_TEMP/cert.p12"
+          /tmp/rcodesign sign --p12-file "$RUNNER_TEMP/cert.p12" --p12-password "$MACOS_CERTIFICATE_PASSWORD" \
+            --code-signature-flags runtime ArmourForge.app
+          if [ -n "$APPLE_API_KEY_P8_BASE64" ]; then
+            echo "$APPLE_API_KEY_P8_BASE64" | base64 -d > "$RUNNER_TEMP/AuthKey.p8"
+            /tmp/rcodesign encode-app-store-connect-api-key -o "$RUNNER_TEMP/api_key.json" \
+              "$APPLE_API_ISSUER_ID" "$APPLE_API_KEY_ID" "$RUNNER_TEMP/AuthKey.p8"
+            /tmp/rcodesign notary-submit --api-key-file "$RUNNER_TEMP/api_key.json" --staple ArmourForge.app
+          else
+            echo "::warning::Signed but not notarised: set the APPLE_API_* secrets to notarise."
+          fi
+          rm -f "$RUNNER_TEMP/cert.p12" "$RUNNER_TEMP/AuthKey.p8" "$RUNNER_TEMP/api_key.json"
+
+      - name: Package
+        run: |
+          NAME="ArmourForge-${GITHUB_REF_NAME//\//-}"
+          mkdir -p dist
+          for d in windows linux macos; do
+            mkdir -p build/$d/samples
+            cp -r samples/armour build/$d/samples/
+            cp assets/LICENSES.md build/$d/
+          done
+          (cd build/windows && zip -qr "../../dist/$NAME-windows.zip" .)
+          (cd build/linux && chmod +x ArmourForge.x86_64 && tar -czf "../../dist/$NAME-linux.tar.gz" .)
+          # -y keeps the symlinks inside the .app bundle intact.
+          (cd build/macos && zip -qry "../../dist/$NAME-macos.zip" .)
+          ls -la dist
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ArmourForge-builds
+          path: dist/*
+
+      - name: Attach to release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --generate-notes
+          gh release upload "$GITHUB_REF_NAME" dist/* --clobber

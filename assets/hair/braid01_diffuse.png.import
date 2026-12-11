@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://cy4nrlh2cb7np"
 path.s3tc="res://.godot/imported/braid01_diffuse.png-2949735b506f988dc3efd39df6aa8052.s3tc.ctex"
+path.etc2="res://.godot/imported/braid01_diffuse.png-2949735b506f988dc3efd39df6aa8052.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/hair/braid01_diffuse.png"
-dest_files=["res://.godot/imported/braid01_diffuse.png-2949735b506f988dc3efd39df6aa8052.s3tc.ctex"]
+dest_files=["res://.godot/imported/braid01_diffuse.png-2949735b506f988dc3efd39df6aa8052.s3tc.ctex", "res://.godot/imported/braid01_diffuse.png-2949735b506f988dc3efd39df6aa8052.etc2.ctex"]
 
 [params]
 

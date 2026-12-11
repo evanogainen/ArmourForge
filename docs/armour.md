@@ -50,7 +50,8 @@ view you can then:
   to turn in 15° steps). This sets the same **Rotation** numbers as the
   panel, on top of the orientation saved in **Realign...**, which it never
   changes, so **Snap to body** still turns the part back to that,
-- drag the white box in the middle to scale it (right or up grows it).
+- drag the white box in the middle to scale it (right or up grows it), up to
+  99999%.
 
 Left-drags that start away from the armour still orbit the camera.
 
@@ -59,7 +60,13 @@ The **Selected piece** section has the same controls as numbers:
 - **Position** in mm. X is across, Y runs along the body part (up the limb,
   or up for the head and torso), Z is forward.
 - **Rotation** in degrees, around the same axes.
-- **Scale** overall, or per file axis X / Y / Z as a slicer shows them.
+- **Scale** overall, or per file axis X / Y / Z as a slicer shows them,
+  anywhere from 10% to 99999%. Type a value into a box, or drag the slider
+  under the overall scale: it is logarithmic, so 10-400% uses most of its
+  length and the far end reaches 99999%. The arrows step 1% below 1000%,
+  10% up to 10000% and 100% above. **Look at it** backs the camera off far
+  enough to see a scaled-up part, and auto-fit can grow a part that was
+  modelled too small (up to the same limit).
 - **Snap to body** puts it back in place at its current scale.
 - **Auto-fit** fits it again with the current air gap.
 - **Mirror to other side** copies a left part to the right (or the other way),

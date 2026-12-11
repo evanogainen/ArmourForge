@@ -159,10 +159,21 @@ func fit_encasing(points: PackedVector3Array, rot: Basis, stretch: bool, extent:
 	return {"scale": scale, "offset": offset, "ok": c.covered > 0 and c.min >= gap - 0.0005}
 
 
-## Smallest factor k (times `aspect`) where the gap holds everywhere.
+## Smallest factor k (times `aspect`) where the gap holds everywhere. When
+## the gap doesn't hold at `hi` (a tiny file), the search widens upwards, up
+## to the largest scale a piece may have (ArmourPiece.MAX_SCALE).
 func _min_uniform(points: PackedVector3Array, rot: Basis, aspect: Vector3, offset: Vector3,
 		lo := 0.2, hi := 5.0) -> float:
+	var top := ArmourPiece.MAX_SCALE / maxf(aspect[aspect.max_axis_index()], 1e-6)
 	var c := clearance(points, rot, aspect * hi, offset)
+	while c.covered > 0 and c.min < gap and hi < top:
+		var wider := minf(hi * 4.0, top)
+		var cw := clearance(points, rot, aspect * wider, offset)
+		if cw.covered == 0:
+			break  # grown past the body part; keep the last size that covered it
+		lo = hi
+		hi = wider
+		c = cw
 	if c.covered == 0 or c.min < gap:
 		return hi
 	for _i in 18:
@@ -193,7 +204,8 @@ func fit_plate(points: PackedVector3Array, rot: Basis, normal: Vector3,
 		across = across.normalized()
 		var body_w := _extent_along(body_points, Basis.IDENTITY, across)
 		var plate_w := _extent_along(points, rot, across)
-		scale = clampf((body_w + 2.0 * gap) / maxf(plate_w, 1e-4), 0.2, 5.0)
+		scale = clampf((body_w + 2.0 * gap) / maxf(plate_w, 1e-6),
+				ArmourPiece.MIN_SCALE, ArmourPiece.MAX_SCALE)
 	var extent := _extent_along(body_points, Basis.IDENTITY, normal) + 0.1
 	var dist := _push_out(points, rot, scale, normal, extent)
 	var offset := normal * dist

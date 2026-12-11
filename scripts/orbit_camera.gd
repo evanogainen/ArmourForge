@@ -15,9 +15,15 @@ extends Camera3D
 
 var _yaw := 0.0
 var _pitch := -0.08
+# Limits as set in the scene; focus() widens them for very large armour.
+var _base_max_distance := 6.0
+var _base_far := 4000.0
+var _max_target_y := 2.1
 
 
 func _ready() -> void:
+	_base_max_distance = max_distance
+	_base_far = far
 	_update()
 
 
@@ -28,7 +34,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_pitch = clampf(_pitch - event.relative.y * 0.006, -1.2, 1.2)
 			_update()
 		elif event.button_mask & MOUSE_BUTTON_MASK_RIGHT:
-			target.y = clampf(target.y + event.relative.y * 0.004, 0.1, 2.1)
+			target.y = clampf(target.y + event.relative.y * 0.004 * maxf(1.0, distance / 3.2),
+					0.1, _max_target_y)
 			_update()
 	elif event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
@@ -39,9 +46,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			_update()
 
 
+## Looks at height `y` from `dist` away. Zoom-out, pan and the far clip
+## plane grow to fit a scaled-up piece, and go back to normal for body parts.
 func focus(y: float, dist: float) -> void:
 	target.y = y
-	distance = dist
+	distance = maxf(dist, min_distance)
+	max_distance = maxf(_base_max_distance, distance * 2.0)
+	_max_target_y = maxf(2.1, y + distance)
+	far = maxf(_base_far, max_distance * 4.0)
 	_update()
 
 

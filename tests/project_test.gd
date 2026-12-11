@@ -116,6 +116,8 @@ func _check_round_trip(dir: String, main: Node3D, ch: Character, layer: ArmourLa
 	layer.placement_edited(vam)
 	var mirror := layer.mirror_piece(vam)
 	helm.visible = false
+	helm.scale_factors = Vector3(999.99, 500.0, 999.99)  # 99999% saves and loads
+	layer.placement_edited(helm)
 	var before := {}
 	for p in layer.pieces():
 		before[p.display_name() + p.slot_id] = [p.global_transform, p.triangles.size(), p.to_dict()]

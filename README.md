@@ -96,9 +96,13 @@ godot --headless -s res://tests/project_test.gd
 
 ## Building for each platform
 
-In Godot: **Project > Export**, add presets for Windows Desktop, macOS and
-Linux, install the export templates when prompted, and export. macOS builds
-need signing and notarisation to open without warnings on other machines.
+`export_presets.cfg` has Windows, Linux and macOS presets, and
+`.github/workflows/build.yml` builds all three on GitHub Actions (run it from
+the Actions tab or push a `v*` tag). Install the export templates in Godot
+first (**Editor > Manage Export Templates**) to export locally with
+**Project > Export**. See [docs/building.md](docs/building.md) for what is
+included, signing (macOS needs an Apple Developer ID to open without warnings
+on other Macs) and the limits.
 
 ## Project layout
 
