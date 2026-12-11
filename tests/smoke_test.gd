@@ -130,6 +130,28 @@ func _check_mpfb_body(ch: Character, m: BodyMeasurements, a: Appearance) -> void
 	a.set_makeup("lips", Color.RED, 1.0)
 	_check(Color(ch._skin_material.get_shader_parameter("lips_color")).is_equal_approx(Color.RED),
 			"lipstick colours the lips")
+	_check_makeup(ch)
+
+
+## The makeup masks (assets/makeup, from tools/blender/make_makeup_masks.py)
+## are loaded into the skin shader, and the shader is on the body.
+func _check_makeup(ch: Character) -> void:
+	var body := _find_mesh(ch._body_root, "body")
+	_check(body != null and body.material_override == ch._skin_material
+			and ch._skin_material.shader == Character.SKIN_SHADER, "body uses the skin and makeup shader")
+	_check(ch._skin_material.get_shader_parameter("albedo_tex") is Texture2D, "skin keeps its MakeHuman texture")
+	for id in Appearance.MAKEUP_LAYERS:
+		var mask = ch._skin_material.get_shader_parameter("%s_mask" % id)
+		var painted := 0.0
+		if mask is Texture2D:
+			var img: Image = mask.get_image()
+			if img.is_compressed():
+				img.decompress()
+			img.resize(1024, 1024, Image.INTERPOLATE_BILINEAR)
+			for y in 1024:
+				for x in 1024:
+					painted = maxf(painted, img.get_pixel(x, y).r)
+		_check(painted > 0.5, "%s mask is loaded and painted" % id)
 
 
 ## The solver uses calibration.json, measured on the meshes by

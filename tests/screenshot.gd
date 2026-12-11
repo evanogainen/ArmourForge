@@ -26,7 +26,10 @@ func _initialize() -> void:
 		a.set_makeup("lips", Color(0.7, 0.1, 0.2), 0.9)
 		a.set_makeup("eyeshadow", Color(0.4, 0.3, 0.6), 0.7)
 		a.set_makeup("blush", Color(0.9, 0.4, 0.4), 0.5)
-		main.get_node("Camera3D").focus(1.53, 0.9)
+		a.set_makeup("eyeliner", Color(0.05, 0.04, 0.04), 0.9)
+		# Eye level is about 93% of standing height.
+		var eyes: float = ch.measurements.get_cm("height") / 100.0 * 0.93
+		main.get_node("Camera3D").focus(eyes, 0.45)
 	for i in 10:
 		await process_frame
 	root.get_texture().get_image().save_png(out)

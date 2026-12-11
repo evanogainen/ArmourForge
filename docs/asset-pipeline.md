@@ -85,10 +85,18 @@ matching `Appearance.HAIR_STYLES`.
 
 ## 4. Makeup masks
 
-Paint greyscale masks on the body's UV layout, white where the makeup goes,
-and save them as `assets/makeup/lips_mask.png`, `eyeshadow_mask.png`,
-`eyeliner_mask.png` and `blush_mask.png`. The skin shader picks them up
-automatically.
+`assets/makeup/{lips,eyeshadow,eyeliner,blush}_mask.png` are greyscale masks
+on the base mesh's UV layout, white where the makeup goes. They are made by
+
+```
+blender -b --factory-startup --python tools/blender/make_makeup_masks.py [-- --preview DIR]
+```
+
+from MakeHuman's own data: the lips are the vertices the lip-volume targets
+move, the eyeliner and eyeshadow follow the lids over the eye helper
+spheres, and the blush is the cheek-target area. Both bodies share the base
+mesh UVs, so one set serves both. The skin shader picks them up
+automatically. Paint over them by hand for other looks.
 
 ## 5. Calibrate
 

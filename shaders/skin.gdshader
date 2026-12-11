@@ -34,7 +34,7 @@ void fragment() {
 	float rough = roughness;
 
 	float b = texture(blush_mask, UV).r * blush_amount;
-	col = mix(col, col * blush_color.rgb * 1.4, b * 0.6);
+	col = mix(col, col * blush_color.rgb * 1.4, b * 0.8);
 
 	float e = texture(eyeshadow_mask, UV).r * eyeshadow_amount;
 	col = mix(col, eyeshadow_color.rgb, e);
