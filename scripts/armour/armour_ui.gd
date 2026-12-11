@@ -15,6 +15,10 @@ const SIDE_IDS := ["front", "back", "outer", "top", "shoulder"]
 const SIDE_LABELS := ["Front", "Back", "Outer side", "Top", "Shoulder (outer, up)"]
 const MENU_DELETE := 0
 const MENU_REALIGN := 1
+## Hover help for each row; replaces the paragraph that sat under the list.
+const ROW_TIP := "Click to select. Right-click for more.\nIn the view: drag the part to slide it, " \
+		+ "an arrow to move along that axis, a ring to turn it (Ctrl for 15° steps), " \
+		+ "or the white box to scale."
 
 var layer: ArmourLayer
 
@@ -97,12 +101,9 @@ func _build() -> void:
 	_rows_box = VBoxContainer.new()
 	_rows_box.add_theme_constant_override("separation", 2)
 	pieces.add_child(_rows_box)
-	pieces.add_child(_small_label("Click a part here or in the view to select it. Right-click a row "
-			+ "for more. In the view, drag the part to slide it, drag an arrow to move along "
-			+ "that axis, drag a ring to turn around it (Ctrl for 15° steps), or drag the "
-			+ "white box to scale."))
 	_status = Label.new()
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_status.visible = false
 	pieces.add_child(_status)
 
 	_menu = PopupMenu.new()
@@ -137,12 +138,15 @@ func _build() -> void:
 	var reload := func(_i: int) -> void:
 		if _selected and not _updating:
 			var err := layer.reload_piece(_selected, _sel_units.selected, _sel_up.selected)
-			_status.text = err
+			show_status(err)
 			_sync_detail()
 	_sel_units.item_selected.connect(reload)
 	_sel_up.item_selected.connect(reload)
 
-	_detail.add_child(_small_label("Position (mm): X across, Y along the part, Z forward"))
+	var pos_l := _small_label("Position (mm)")
+	pos_l.tooltip_text = "X across, Y along the part, Z forward"
+	pos_l.mouse_filter = Control.MOUSE_FILTER_PASS
+	_detail.add_child(pos_l)
 	_pos = _vector_row(_detail, -500.0, 500.0, 1.0, "mm", _on_position_changed)
 	_detail.add_child(_small_label("Rotation (degrees)"))
 	_rot = _vector_row(_detail, -180.0, 180.0, 1.0, "°", _on_rotation_changed)
@@ -343,7 +347,7 @@ func _on_realign_saved(p: ArmourPiece, b: Basis, refit: bool) -> void:
 	if not is_instance_valid(p):
 		return
 	layer.set_orientation(p, b, refit)
-	_status.text = "Saved the orientation for %s." % p.display_name()
+	show_status("Saved the orientation for %s." % p.display_name())
 	if p == _selected:
 		_sync_detail()
 
@@ -387,7 +391,7 @@ func _on_files_selected(paths: PackedStringArray) -> void:
 	if errors.size() > 0:
 		_dialog_status.text = "\n".join(errors)
 	else:
-		_status.text = "Imported %d part(s)." % paths.size()
+		show_status("Imported %d part(s)." % paths.size())
 		close_add_dialog()
 	if last:
 		_select(last)
@@ -488,12 +492,11 @@ func _update_row(p: ArmourPiece) -> void:
 	r.name.tooltip_text = p.source_path
 	r.scale.text = scale_text(p)
 	r.slot.text = layer.slots[p.slot_id].label
+	# The red / amber dot is the only collision cue in the list; the distance
+	# is in the row's tooltip and in the Selected piece info.
 	var warning := collision_text(p, layer.gap_mm)
-	if warning != "":
-		r.slot.text += "  ·  " + warning
-	r.dot.visible = p.collision_state == ArmourCollision.State.COLLIDING \
-			or p.collision_state == ArmourCollision.State.NEAR
-	r.dot.tooltip_text = warning
+	r.dot.visible = warning != ""
+	r.row.tooltip_text = ROW_TIP if warning == "" else warning[0].to_upper() + warning.substr(1) + "\n\n" + ROW_TIP
 	r.row.modulate.a = 1.0 if p.visible else 0.55
 	r.row.queue_redraw()
 	r.eye.queue_redraw()
@@ -685,13 +688,13 @@ func _on_snap() -> void:
 func _on_auto_fit() -> void:
 	if _selected:
 		var ok := layer.auto_fit(_selected)
-		_status.text = "" if ok else "Could not find a fit with that gap. Check the body part, type and rotation."
+		show_status("" if ok else "Could not find a fit with that gap. Check the body part, type and rotation.")
 
 
 func _on_mirror() -> void:
 	if _selected:
 		var copy := layer.mirror_piece(_selected)
-		_status.text = "" if copy else "This body part has no opposite side."
+		show_status("" if copy else "This body part has no opposite side.")
 		if copy:
 			_select(copy)
 
@@ -715,7 +718,7 @@ func _on_export_stl() -> void:
 	_save_dialog.current_file = "%s_scaled.stl" % p.source_path.get_file().get_basename()
 	_reconnect_save(func(path: String) -> void:
 		var err := p.export_scaled_stl(path)
-		_status.text = "Saved %s" % path.get_file() if err == OK else "Could not save (%s)" % error_string(err))
+		show_status("Saved %s" % path.get_file() if err == OK else "Could not save (%s)" % error_string(err)))
 	_save_dialog.popup_centered_ratio(0.7)
 
 
@@ -755,6 +758,7 @@ func sync_fit_settings() -> void:
 ## Shows a message under the pieces list.
 func show_status(text: String) -> void:
 	_status.text = text
+	_status.visible = text != ""
 
 
 ## Closes the Add Armour and Realign dialogs (before opening a project).
@@ -775,36 +779,26 @@ func _on_gap_preset(i: int) -> void:
 
 # --- Info -------------------------------------------------------------------
 
+## Size, gap to the skin and the collision state. Scale is already in the
+## spin boxes above, so it is not repeated here.
 func _update_fit_info() -> void:
 	if _selected == null:
 		return
 	var p := _selected
-	var fs := p.file_scale() * 100.0
 	var sz := p.file_size_mm()
-	var text := "Scale: X %.1f%%  Y %.1f%%  Z %.1f%%\nSize: %.0f x %.0f x %.0f mm" % [
-			fs.x, fs.y, fs.z, sz.x, sz.y, sz.z]
-	if p.has_orientation():
-		var o := p.orientation_deg()
-		text += "\nRealigned: %.0f° / %.0f° / %.0f°" % [o.x, o.y, o.z]
-	else:
-		text += "\nNot realigned (as modelled)"
+	var lines := ["Size: %.0f x %.0f x %.0f mm" % [sz.x, sz.y, sz.z]]
 	var c := p.clearance
 	if c.get("covered", 0) > 0:
-		text += "\nGap to skin: closest %.1f mm, average %.1f mm" % [c.min * 1000.0, c.mean * 1000.0]
-		if c.min < 0.0:
-			text += "\nWarning: cuts into the body by %.1f mm" % (-c.min * 1000.0)
+		lines.append("Gap to skin: closest %.1f mm, average %.1f mm" % [c.min * 1000.0, c.mean * 1000.0])
 	else:
-		text += "\nNot over this body part. Try Snap to body."
+		lines.append("Not over this body part. Try Snap to body.")
 	match p.collision_state:
 		ArmourCollision.State.COLLIDING:
-			text += "\nRed: cuts into the body by %.1f mm" % (-p.body_distance * 1000.0)
+			lines.append("Red: cuts into the body by %.1f mm" % (-p.body_distance * 1000.0))
 		ArmourCollision.State.NEAR:
-			text += "\nAmber: %.1f mm from the body, inside the %s mm air gap" % [
-					maxf(p.body_distance * 1000.0, 0.0), String.num(layer.gap_mm, 1)]
-		ArmourCollision.State.CLEAR:
-			if p.body_distance != INF:
-				text += "\nClosest to the body anywhere: %.1f mm" % (p.body_distance * 1000.0)
-	_fit_info.text = text
+			lines.append("Amber: %.1f mm from the body, inside the %s mm air gap" % [
+					maxf(p.body_distance * 1000.0, 0.0), String.num(layer.gap_mm, 1)])
+	_fit_info.text = "\n".join(lines)
 
 
 func _update_report() -> void:

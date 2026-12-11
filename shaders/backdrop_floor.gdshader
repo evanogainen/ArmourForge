@@ -1,6 +1,7 @@
 shader_type spatial;
 // Floor under the character, styled by the UI theme (see ThemeManager).
 // pattern 0: neon grid with rings. pattern 1: flagstones with a carved ring.
+// Invisible when the camera is below it.
 
 uniform int pattern = 0;
 uniform vec3 base_color : source_color = vec3(0.2);
@@ -32,6 +33,12 @@ float grid(vec2 p, float cell, float width) {
 }
 
 void fragment() {
+	// See-through from underneath: when the camera drops below the top face,
+	// drop the whole floor so it never blocks the view of the character.
+	float top_y = (MODEL_MATRIX * vec4(0.0, 0.01, 0.0, 1.0)).y;
+	if (CAMERA_POSITION_WORLD.y < top_y) {
+		discard;
+	}
 	vec2 p = world_pos.xz;
 	float r = length(p);
 	vec3 col = base_color;

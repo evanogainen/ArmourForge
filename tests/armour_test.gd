@@ -419,8 +419,9 @@ func _check_collision(main: Node3D, layer: ArmourLayer) -> void:
 	layer.set_gap_mm(10.0)
 	_check(v.collision_state == S.NEAR, "a bigger air gap turns it amber")
 	_check(v.material_override.albedo_color == ArmourPiece.NEAR_COLOUR, "amber piece is tinted amber")
-	_check(ui._rows[v].dot.visible and "inside 10.0 mm gap" in ui._rows[v].slot.text,
-			"pieces list shows the amber warning")
+	_check(ui._rows[v].dot.visible and "inside 10.0 mm gap" in ui._rows[v].row.tooltip_text,
+			"pieces list shows the amber dot, distance on hover")
+	_check(ui._rows[v].slot.text == layer.slots[v.slot_id].label, "row text stays just the body part")
 	layer.set_gap_mm(3.0)
 	_check(v.collision_state == S.CLEAR, "back to the tight gap it is normal again")
 
@@ -435,7 +436,8 @@ func _check_collision(main: Node3D, layer: ArmourLayer) -> void:
 	_check(v in layer._pending_full, "a full check follows a hand edit")
 	layer._finish_checks()
 	_check(v.collision_state == S.COLLIDING and layer._pending_full.is_empty(), "full check agrees")
-	_check(ui._rows[v].dot.visible and "cuts in" in ui._rows[v].slot.text, "pieces list shows the red warning")
+	_check(ui._rows[v].dot.visible and "Cuts in" in ui._rows[v].row.tooltip_text,
+			"pieces list shows the red dot, distance on hover")
 	var row: Dictionary = layer.report()[0]
 	_check(row.fit_state == "colliding" and row.intersects and row.closest_mm < 0.0,
 			"report marks it colliding")
