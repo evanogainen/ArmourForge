@@ -1,5 +1,5 @@
 extends SceneTree
-## Renders the creator to a PNG: godot --rendering-driver opengl3 -s res://tests/screenshot.gd -- out.png [male] [face] [hair=Style] [wrist=cm] [calf=cm] ...
+## Renders the creator to a PNG: godot --rendering-driver opengl3 -s res://tests/screenshot.gd -- out.png [male] [theme=scifi|fantasy] [face] [hair=Style] [wrist=cm] [calf=cm] ...
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -8,6 +8,9 @@ func _initialize() -> void:
 	var main: Node3D = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 	await process_frame
+	for arg in args:
+		if arg.begins_with("theme="):
+			main.get_node("ThemeManager").set_theme(arg.trim_prefix("theme="), false)
 	if "male" in args:
 		main.get_node("Character").measurements.set_sex(BodyMeasurements.Sex.MALE)
 	var ch: Character = main.get_node("Character")

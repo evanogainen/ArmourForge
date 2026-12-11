@@ -12,6 +12,7 @@ func _ready() -> void:
 	ui.setup(m, a)
 	ui.focus_requested.connect(camera.focus)
 	_setup_armour()
+	_setup_themes()
 
 
 ## Armour import and fitting: a layer on the character and a panel on the
@@ -38,3 +39,25 @@ func _setup_armour() -> void:
 	armour_ui.selection_changed.connect(gizmo.select)
 	# With panels on both sides the character stays in the middle.
 	camera.view_shift = 0.0
+
+
+## Switchable UI themes (scripts/ui_theme/): a top bar with the theme switch,
+## the side panels moved below it, and HUD brackets for themes that use them.
+func _setup_themes() -> void:
+	var themes := ThemeManager.new()
+	themes.name = "ThemeManager"
+	add_child(themes)
+	var frame: Control = preload("res://scripts/ui_theme/viewport_frame.gd").new()
+	frame.name = "ViewportFrame"
+	frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	$UI.add_child(frame)
+	$UI.move_child(frame, 0)
+	frame.setup(themes)
+	var bar_script := preload("res://scripts/ui_theme/top_bar.gd")
+	var bar: PanelContainer = bar_script.new()
+	bar.name = "TopBar"
+	$UI.add_child(bar)
+	bar.setup(themes)
+	themes.setup(self)
+	for panel in [ui, $UI/ArmourUI, frame]:
+		panel.offset_top = bar_script.HEIGHT

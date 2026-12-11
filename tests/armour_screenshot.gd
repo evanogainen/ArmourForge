@@ -1,6 +1,6 @@
 extends SceneTree
 ## Renders the creator wearing the sample armour:
-## godot --rendering-driver opengl3 -s res://tests/armour_screenshot.gd -- out.png [side] [male]
+## godot --rendering-driver opengl3 -s res://tests/armour_screenshot.gd -- out.png [side] [male] [theme=scifi|fantasy]
 const Samples := preload("res://tools/make_sample_armour.gd")
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -10,6 +10,9 @@ func _initialize() -> void:
 	var main: Node3D = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 	await process_frame
+	for arg in args:
+		if arg.begins_with("theme="):
+			main.get_node("ThemeManager").set_theme(arg.trim_prefix("theme="), false)
 	var ch: Character = main.get_node("Character")
 	if "male" in args:
 		ch.measurements.set_sex(BodyMeasurements.Sex.MALE)

@@ -32,11 +32,25 @@ of the placeholder.
 Controls: left-drag to orbit, scroll to zoom, right-drag to move the view up
 and down.
 
+## Themes
+
+The switch in the top bar changes the look of the whole app: **Sci-fi** (teal
+neon, angular panels, grid floor) or **Fantasy** (wood, bronze and parchment,
+firelit flagstone floor). The choice is saved in `user://settings.cfg`.
+
+To add a theme, copy `scripts/ui_theme/themes/scifi_theme.gd`, change its
+`id`, name, fonts and colours (every setting is listed in
+`scripts/ui_theme/ui_theme_spec.gd`), and add it to `UiThemes.ALL` in
+`scripts/ui_theme/ui_themes.gd`. It then appears in the switch. UI code picks up
+theme styles through `theme_type_variation` names such as `SectionHeader`,
+`HintLabel` and `AccentButton` (listed in `ui_theme_builder.gd`).
+
 ## Tests
 
 ```sh
 godot --headless --import
 godot --headless -s res://tests/smoke_test.gd
+godot --headless -s res://tests/theme_test.gd
 ```
 
 `tests/screenshot.gd` renders the creator to a PNG (needs a display or
