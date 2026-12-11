@@ -1,1 +1,69 @@
 # ArmourForge
+
+A desktop character creator for macOS, Windows and Linux, built with
+[Godot 4.6](https://godotengine.org/) and the CC0 human base model from
+[MakeHuman / MPFB](https://static.makehumancommunity.org/about/license.html).
+
+The character starts in close-fitting underwear (always on, there is no
+option to remove it). You can:
+
+- choose a female or male body
+- set body shape from standard measurements in cm or inches (height, neck,
+  shoulder width, chest/bust, underbust, waist, hips, upper arm, thigh, inseam)
+- pick skin tone and underwear colour
+- pick hair style and colour
+- apply makeup layers (lipstick, eyeshadow, eyeliner, blush) with colour and
+  intensity
+
+## Status
+
+The app runs today with a **placeholder mannequin** made of simple shapes, so
+the UI and measurement logic can be built and tested. The realistic body is
+added by exporting it from Blender with MPFB, following
+[docs/asset-pipeline.md](docs/asset-pipeline.md). When
+`assets/characters/female.glb` / `male.glb` exist, the app uses them instead
+of the placeholder.
+
+## Running
+
+1. Install [Godot 4.6](https://godotengine.org/download/) (standard build).
+2. Open `project.godot` in Godot and press F5.
+
+Controls: left-drag to orbit, scroll to zoom, right-drag to move the view up
+and down.
+
+## Tests
+
+```sh
+godot --headless --import
+godot --headless -s res://tests/smoke_test.gd
+```
+
+`tests/screenshot.gd` renders the creator to a PNG (needs a display or
+`xvfb-run`).
+
+## Building for each platform
+
+In Godot: **Project > Export**, add presets for Windows Desktop, macOS and
+Linux, install the export templates when prompted, and export. macOS builds
+need signing and notarisation to open without warnings on other machines.
+
+## Project layout
+
+| Path | What it is |
+| --- | --- |
+| `scripts/measurements.gd` | Body measurements, ranges and per-sex defaults |
+| `scripts/body_solver.gd` | Turns measurements into MakeHuman shape-key weights |
+| `scripts/appearance.gd` | Skin, hair, underwear and makeup options |
+| `scripts/character.gd` | Loads the body and applies shape and appearance |
+| `scripts/placeholder_body.gd` | Primitive mannequin used until real assets exist |
+| `scripts/creator_ui.gd` | The side panel |
+| `shaders/skin.gdshader` | Skin with subsurface scattering and makeup layers |
+
+## Licensing of assets
+
+Only use assets whose licence allows redistribution in a commercial app.
+MakeHuman's base mesh, targets and official system assets are CC0, and so are
+models exported from MakeHuman/MPFB. Community assets on the MakeHuman asset
+site carry their own licences (often CC-BY), so check each one and record it
+in `assets/LICENSES.md`.
