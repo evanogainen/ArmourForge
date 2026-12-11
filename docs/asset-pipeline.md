@@ -1,4 +1,4 @@
-﻿# Asset pipeline: MPFB to Godot
+# Asset pipeline: MPFB to Godot
 
 This is how the realistic female and male bodies get into the app. It needs
 Blender 4.2 or later and the MPFB extension
@@ -108,7 +108,8 @@ blender -b --factory-startup --python tools/blender/calibrate.py
 
 It measures both bodies the way a tape measure would (convex hull of a
 slice at each landmark, over the underwear) while stepping each
-measurement's shape keys from -1 to 2 (grow keys go past full strength while the\ncurve stays smooth), and writes
+measurement's shape keys from -1 to 2 (grow keys go past full strength while the
+curve stays smooth), and writes
 `assets/characters/calibration.json`: the unshaped body's measurements, each
 measurement's curve, and each key's side effects on the other measurements
 and on height. `BodySolver` reads it and solves all the weights together, so

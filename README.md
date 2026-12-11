@@ -1,134 +1,222 @@
 # ArmourForge
 
-A desktop character creator for macOS, Windows and Linux, built with
-[Godot 4.6](https://godotengine.org/) and the CC0 human base model from
-[MakeHuman / MPFB](https://static.makehumancommunity.org/about/license.html).
+ArmourForge is a desktop app for fitting 3D-printable armour to a realistic
+human body. Set up a male or female body from real measurements, load your
+armour parts from STL, OBJ or 3MF files, and ArmourForge snaps them onto the
+right body part, fits them with an air gap, shows where they collide, and
+tells you how much to scale each file before you print it.
 
-The character starts in close-fitting underwear (always on, there is no
-option to remove it). You can:
+It runs on Windows, Linux and macOS and is built with
+[Godot](https://godotengine.org/) and the free (CC0) human models from
+[MakeHuman](http://www.makehumancommunity.org).
 
-- choose a female or male body
-- set body shape from standard measurements in cm or inches (height, neck,
-  shoulder width, chest/bust, underbust, waist, hips, upper arm, thigh, inseam)
-- pick skin tone and underwear colour
-- pick hair style and colour
-- apply makeup layers (lipstick, eyeshadow, eyeliner, blush) with colour and
-  intensity
+![ArmourForge with the sci-fi theme: body measurements on the left, fitted armour in the middle, the pieces list on the right](docs/images/scifi-theme.jpg)
 
-## Status
+## Features
 
-The app runs today with a **placeholder mannequin** made of simple shapes, so
-the UI and measurement logic can be built and tested. The realistic body is
-added by exporting it from Blender with MPFB, following
-[docs/asset-pipeline.md](docs/asset-pipeline.md). When
-`assets/characters/female.glb` / `male.glb` exist, the app uses them instead
-of the placeholder.
+**Character**
 
-## Running
+- Female and male bodies based on the MakeHuman models.
+- Body shape from tape-measure sizes in cm or inches: height, neck, shoulder
+  width, chest/bust, underbust, waist, hips, upper arm, forearm, wrist, thigh,
+  calf, ankle and inseam. **Reset to average** puts them back.
+- Skin tone and underwear colour. The character always wears close-fitting
+  underwear, and armour is fitted over it.
+- Ten hair styles plus none, in seven colours.
+- Makeup layers (lipstick, eyeshadow, eyeliner and blush), each with its own
+  colour and strength.
 
-1. Install [Godot 4.6](https://godotengine.org/download/) (standard build).
-2. Open `project.godot` in Godot and press F5.
+**Armour**
 
-Controls: left-drag to orbit, scroll to zoom, right-drag to move the view up
-and down.
+- Import armour parts from **STL**, **OBJ** and **3MF** files, several at a
+  time, with automatic or manual units (mm or metres) and up axis.
+- Snap parts onto the helmet, gorget, torso sections (cuirass, chest plate,
+  back plate, abdomen, lower back, hips/faulds) and left or right shoulders,
+  arms, elbows, hands, thighs, knees, lower legs and feet.
+- **Encasing** parts that wrap a body part (helmets, vambraces, greaves) and
+  **plate** parts that sit on one side.
+- Move, rotate and scale handles in the 3D view, plus exact numbers in mm,
+  degrees and percent. Scale evenly or per axis, from 10% up to 99999%.
+- **Auto-fit** sizes and places a part with a tight (3 mm), loose (10 mm) or
+  custom air gap, and can refit everything when you change the body.
+- **Collision colours**: a part turns red where it cuts into the body and
+  amber where it is closer than the air gap.
+- **Realign** parts that were modelled lying down or at an angle.
+- **Mirror** a left part to the right (or the other way).
+- **Scale report** with every part's scale and fit, which you can copy or save
+  as CSV, and **Export scaled STL** for your slicer.
 
-## Themes
+**App**
 
-The switch in the top bar changes the look of the whole app: **Sci-fi** (teal
-neon, angular panels, grid floor) or **Fantasy** (wood, bronze and parchment,
-firelit flagstone floor). The choice is saved in `user://settings.cfg`.
+- Two looks: **Sci-fi** and **Fantasy**, switched from the top bar.
+- Save and load the whole setup as one `.armourforge` project file. The
+  armour meshes are stored inside it, so a project still opens if the
+  original files move or you open it on another computer.
 
-To add a theme, copy `scripts/ui_theme/themes/scifi_theme.gd`, change its
-`id`, name, fonts and colours (every setting is listed in
-`scripts/ui_theme/ui_theme_spec.gd`), and add it to `UiThemes.ALL` in
-`scripts/ui_theme/ui_themes.gd`. It then appears in the switch. UI code picks up
-theme styles through `theme_type_variation` names such as `SectionHeader`,
-`HintLabel` and `AccentButton` (listed in `ui_theme_builder.gd`).
+![The fantasy theme with the scale report open](docs/images/fantasy-scale-report.jpg)
 
-## Collision colours
+## Getting ArmourForge
 
-Armour turns **red** where it cuts into the body and **amber** where it
-doesn't touch but sits closer than the chosen air gap; otherwise it looks
-like normal metal. It updates live as you move, turn or scale a piece, change
-the gap or change the body, and the pieces list and scale report show the
-same warning. See [docs/armour.md](docs/armour.md#collision-colours).
+### Download a build
 
-## Realigning armour
+Builds for all three systems are made by the **Build** workflow on GitHub
+Actions:
 
-Armour files are often modelled lying down or at an angle. Select a piece and
-press **Realign...** (or right-click it in the pieces list) to open it on its
-own with a guide line running top to bottom. Turn it (drag it, or use the
-Tip / Turn / Lean boxes and the ±5° / ±90° buttons) until the line runs
-through its middle the way the limb runs through it, with the arrow pointing
-out of the front (or the outside of a plate). **Guess from shape** lines up
-its longest direction for you. **Save orientation** stores it on the piece;
-snapping, auto-fit and mirroring then build on it, and the scale report lists
-it. Save the project to keep it.
+- Tagged versions (such as `v0.1.0`) are on the
+  [Releases](../../releases) page.
+- The latest build of any branch is under
+  [Actions > Build](../../actions/workflows/build.yml): open a run and
+  download **ArmourForge-builds** from its Artifacts.
 
-## Projects
+Each download has the app, a `samples/armour` folder of test armour parts and
+`LICENSES.md`.
 
-**Save Project** and **Load Project** in the top bar save and open the whole
-setup as one `.armourforge` file: the body and measurements, skin, hair,
-underwear and makeup, the fit settings, and every armour piece with its body
-part, type, side, position, rotation, scale, visibility and saved
-orientation. Ctrl+S saves to the open project (Ctrl+Shift+S asks for a new
-name) and Ctrl+O opens one.
+| System | Download | To run |
+| --- | --- | --- |
+| Windows (64-bit) | `ArmourForge-…-windows.zip` | Unzip and run `ArmourForge.exe`. If SmartScreen says "Windows protected your PC", choose **More info > Run anyway** (the app isn't code-signed yet). |
+| Linux (x86_64) | `ArmourForge-…-linux.tar.gz` | Extract and run `./ArmourForge.x86_64`. Needs Vulkan drivers. |
+| macOS (Intel and Apple Silicon) | `ArmourForge-…-macos.zip` | Unzip and open `ArmourForge.app`. Unless the build was signed and notarised, macOS blocks it the first time: open it from **System Settings > Privacy & Security > Open Anyway**. |
 
-Each piece's mesh is stored inside the project along with the path of the
-armour file it came from, so a project opens the same after the files move
-or on another computer. If the original isn't at its saved path, ArmourForge
-looks in the same place relative to the project (for a folder moved or
-copied as a whole). A missing original is only needed to read the file again
-with other units or up axis; the armour panel says which ones weren't found.
+ArmourForge needs a graphics card that supports Vulkan, Direct3D 12 or Metal.
 
-## Tests
+### Run from source
 
-```sh
-godot --headless --import
-godot --headless -s res://tests/smoke_test.gd
-godot --headless -s res://tests/theme_test.gd
-godot --headless -s res://tests/armour_test.gd
-godot --headless -s res://tests/project_test.gd
-```
+1. Install [Godot 4.7](https://godotengine.org/download/) (the standard
+   build; the release builds use 4.7.1).
+2. Clone or download this repository.
+3. In Godot's Project Manager, choose **Import**, pick `project.godot`, then
+   press **F5** (or the Play button) to run it.
 
-`tests/screenshot.gd` renders the creator to a PNG (needs a display or
-`xvfb-run`).
+## Using ArmourForge
 
-## Building for each platform
+The window has three parts: the **character panel** on the left, the 3D view
+in the middle and the **Armour panel** on the right. The top bar has **Save
+Project**, **Load Project**, **Add Armour**, **Scale Report** and the theme
+switch. Every panel section folds away when you click its header.
 
-`export_presets.cfg` has Windows, Linux and macOS presets, and
-`.github/workflows/build.yml` builds all three on GitHub Actions (run it from
-the Actions tab or push a `v*` tag). Install the export templates in Godot
-first (**Editor > Manage Export Templates**) to export locally with
-**Project > Export**. See [docs/building.md](docs/building.md) for what is
-included, signing (macOS needs an Apple Developer ID to open without warnings
-on other Macs) and the limits.
+### Set up the body
 
-## Project layout
+1. Under **Body**, pick **Female** or **Male** and choose cm or inches.
+2. Type in the measurements you want (or use the arrows). The body updates as
+   you go.
+3. Pick skin tone, underwear colour, hair and makeup if you want them. The
+   **View** buttons jump between the full body and the face.
 
-| Path | What it is |
+### Add armour
+
+1. Press **Add Armour** in the top bar.
+2. Choose the **Body part** the piece goes on, and its **Type**: **Encasing**
+   if it wraps around the body part, or **Plate** if it sits on one side (and
+   which side, under **Plate faces**).
+3. Leave **File units** and **Up axis** on Auto unless the part comes in at
+   the wrong size or lying down. Auto treats STL and 3MF as Z-up and OBJ as
+   Y-up, and reads small models as metres and others as millimetres.
+4. Press **Choose armour files...** and pick one or more files. With
+   **Auto-fit on import** on, each part is fitted straight away.
+
+To try it out, use the parts in `samples/armour/` (next to the app in a
+download, or in the repository).
+
+### Adjust and fit
+
+Click a part in the 3D view or in the **Pieces** list to select it, then:
+
+- drag the part to slide it, an arrow to move along one axis, a ring to turn
+  it, or the white centre box to scale it;
+- or type exact values under **Selected piece** (position in mm, rotation in
+  degrees, scale in %, overall or per axis).
+
+Under **Selected piece** you also have **Snap to body**, **Auto-fit**,
+**Mirror to other side**, **Realign...** and **Export scaled STL...**. Set
+the air gap (Tight, Loose or Custom) and whether parts keep their proportions
+or stretch to fit, in the **Fit** section. **Auto-fit all pieces** there fits
+everything at once.
+
+Watch the colours: **red** means the part cuts into the body, **amber** means
+it's closer than your air gap, and plain metal means it's clear. The Pieces
+list shows the same warning with the distance.
+
+If a part was modelled lying down or at an angle, select it and press
+**Realign...** (also on the right-click menu in the Pieces list). Turn it
+until the guide line runs through it the way the limb does, with the arrow
+pointing out of the front, or press **Guess from shape**, then **Save
+orientation**.
+
+### Get the scale for printing
+
+Press **Scale Report** to see every part's scale, whether it collides, and
+how close it gets to the body. **Copy as CSV** and **Save CSV...** give you a
+table with the scale per axis and the scaled size in mm. To print a fitted
+part directly, use **Export scaled STL...**, which writes it in mm with the
+scale applied.
+
+### Save your work
+
+**Save Project** and **Load Project** save and open everything: the body,
+appearance, fit settings and every armour piece with its placement.
+
+### Controls
+
+| Action | Control |
 | --- | --- |
-| `scripts/measurements.gd` | Body measurements, ranges and per-sex defaults |
-| `scripts/body_solver.gd` | Turns measurements into MakeHuman shape-key weights |
-| `scripts/appearance.gd` | Skin, hair, underwear and makeup options |
-| `scripts/character.gd` | Loads the body and applies shape and appearance |
-| `scripts/placeholder_body.gd` | Primitive mannequin used until real assets exist |
-| `scripts/creator_ui.gd` | The side panel |
-| `scripts/project_file.gd` | Saving and opening `.armourforge` projects |
-| `scripts/project_menu.gd` | Save Project / Load Project buttons, dialogs and shortcuts |
-| `shaders/skin.gdshader` | Skin with subsurface scattering and makeup layers |
+| Orbit the camera | Left-drag on empty space |
+| Move the view up and down | Right-drag |
+| Zoom | Mouse wheel |
+| Select a part | Click it in the view or in the Pieces list |
+| Move / turn / scale a part | Drag the part, an arrow, a ring or the centre box |
+| Turn in 15° steps | Hold Ctrl while dragging a ring |
+| Part options (Realign, Delete) | Right-click a row in the Pieces list |
+| Save project | Ctrl+S (Cmd+S on macOS) |
+| Save project as | Ctrl+Shift+S |
+| Open project | Ctrl+O |
+| Close a dialog | Esc |
 
-## Licensing of assets
-
-Only use assets whose licence allows redistribution in a commercial app.
-MakeHuman's base mesh, targets and official system assets are CC0, and so are
-models exported from MakeHuman/MPFB. Community assets on the MakeHuman asset
-site carry their own licences (often CC-BY), so check each one and record it
-in `assets/LICENSES.md`.
-
-## Armour
-
-The **Armour** panel on the right imports armour parts from STL, OBJ or 3MF
-files onto the helmet, torso sections and limbs, fits them with a tight,
-loose or custom air gap, and reports the scale factor for each part. See
+For every detail of importing, fitting and the collision check, see
 [docs/armour.md](docs/armour.md).
+
+## Where settings are saved
+
+The theme choice is saved in `settings.cfg` in Godot's user data folder:
+`%APPDATA%\Godot\app_userdata\ArmourForge` on Windows,
+`~/.local/share/godot/app_userdata/ArmourForge` on Linux and
+`~/Library/Application Support/Godot/app_userdata/ArmourForge` on macOS.
+Projects, CSV files and exported STLs go wherever you choose to save them.
+
+## Known limits
+
+- Large STL files (hundreds of thousands of triangles) take a few seconds to
+  load.
+- 3MF files that store their meshes as separate parts (some slicer project
+  files) can't be read. Export the plain model from the slicer instead.
+- The body is fitted standing; there are no poses yet.
+- The macOS build hasn't been tested on a real Mac yet.
+
+## Development
+
+- [docs/development.md](docs/development.md): project layout, running the
+  tests and adding a theme.
+- [docs/building.md](docs/building.md): export presets, the GitHub Actions
+  build and code signing.
+- [docs/asset-pipeline.md](docs/asset-pipeline.md): how the bodies, hair and
+  makeup masks are made from MakeHuman data in Blender.
+- [docs/armour.md](docs/armour.md): how armour import, fitting and the
+  collision check work.
+
+To make a build yourself, install the matching export templates in Godot
+(**Editor > Manage Export Templates**), then use **Project > Export**. Or run
+the Build workflow from the repository's Actions tab, or push a `v*` tag to
+also create a release.
+
+## Credits and licences
+
+- **Bodies, hair, skin, eyes and other character assets**:
+  [MakeHuman](http://www.makehumancommunity.org) data, released as **CC0**,
+  exported with MPFB (the MakeHuman plugin for Blender). No MPFB code is
+  included.
+- **Fonts**: Orbitron, Rajdhani, Cinzel and EB Garamond from
+  [Google Fonts](https://github.com/google/fonts), under the
+  **SIL Open Font License 1.1** (each font folder has its `OFL.txt`).
+- **Engine**: [Godot Engine](https://godotengine.org/), MIT licence.
+
+The full list of assets and where each comes from is in
+[assets/LICENSES.md](assets/LICENSES.md).

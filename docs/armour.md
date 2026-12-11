@@ -7,8 +7,8 @@ be scaled to fit the character.
 The **Armour** panel on the right is built around the **Pieces** list. Each
 row shows the part's name and current scale, with its body part in smaller
 text underneath. The eye at the start of a row shows or hides that part, and
-right-clicking a row offers **Delete**. Every section on both side panels
-folds away when you click its header.
+right-clicking a row offers **Realign...** and **Delete**. Every section on
+both side panels folds away when you click its header.
 
 ## Importing
 
@@ -36,8 +36,8 @@ Press **Add Armour** in the top bar. The dialog has the import settings; Esc,
 With **Auto-fit on import** on, the part is fitted straight away. With it
 off, it snaps onto the body part at the file's real size.
 
-Sample parts to try are in `samples/armour/` (regenerate with
-`godot --headless -s res://tools/make_sample_armour.gd`).
+Sample parts to try are in `samples/armour/`, next to the app in a download
+or in the repository.
 
 ## Adjusting
 
@@ -132,10 +132,10 @@ good enough for a few millimetres of clearance.
 ## Scale report
 
 Press **Scale Report** in the top bar to open the report in its own dialog
-(Esc, **Close** or a click outside closes it). It lists every part with its scale (one percentage if
-it's even, otherwise X / Y / Z in the file's axes) and whether it collides,
-sits inside the air gap or is clear. **Copy
-as CSV** and **Save CSV...** give a table with the scale per axis, the scaled
+(Esc, **Close** or a click outside closes it). It lists every part with its
+scale (one percentage if it's even, otherwise X / Y / Z in the file's axes)
+and whether it collides, sits inside the air gap or is clear. **Copy as
+CSV** and **Save CSV...** give a table with the scale per axis, the scaled
 size in mm, the closest and average gaps over its body part, and the
 whole-body check.
 
@@ -148,7 +148,9 @@ whole-body check.
   model from the slicer instead. Everything in one file becomes one part.
 - The body is fitted in its standing pose; parts are not yet animated with a
   pose.
-- Armour is not saved between sessions yet.
+
+Armour is kept between sessions by saving a project (**Save Project** in the
+top bar); see the README.
 
 ## Code
 
