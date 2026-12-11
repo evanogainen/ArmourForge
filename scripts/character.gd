@@ -11,6 +11,7 @@ extends Node3D
 ## remove it.
 
 const SKIN_SHADER := preload("res://shaders/skin.gdshader")
+const HAIR_SHADER := preload("res://shaders/hair.gdshader")
 const CHARACTER_PATHS := {
 	BodyMeasurements.Sex.FEMALE: "res://assets/characters/female.glb",
 	BodyMeasurements.Sex.MALE: "res://assets/characters/male.glb",
@@ -28,6 +29,7 @@ var _hair_root: Node3D
 var _loaded_sex := -1
 var _loaded_hair := ""
 var _placeholder: PlaceholderBody
+var _hair_shader_materials: Array[ShaderMaterial] = []
 
 
 func setup(m: BodyMeasurements, a: Appearance) -> void:
@@ -126,7 +128,7 @@ func _apply_appearance() -> void:
 		_skin_material.set_shader_parameter("%s_color" % id, layer.color)
 		_skin_material.set_shader_parameter("%s_amount" % id, layer.amount)
 	_underwear_material.albedo_color = Appearance.UNDERWEAR_COLORS[appearance.underwear_color]
-	_hair_material.albedo_color = Appearance.HAIR_COLORS[appearance.hair_color]
+	_apply_hair_color()
 	if _placeholder:
 		_placeholder.apply_makeup(appearance)
 	if appearance.hair_style != _loaded_hair:
@@ -137,13 +139,60 @@ func _load_hair() -> void:
 	_loaded_hair = appearance.hair_style
 	for child in _hair_root.get_children():
 		child.queue_free()
+	_hair_shader_materials.clear()
 	var style: Dictionary = Appearance.HAIR_STYLES[appearance.hair_style]
-	if style.scene != "" and ResourceLoader.exists(style.scene) and not _placeholder:
-		var hair := (load(style.scene) as PackedScene).instantiate()
-		_set_material_recursive(hair, _hair_material)
-		_hair_root.add_child(hair)
-	elif _placeholder:
+	var path := Appearance.hair_path(appearance.hair_style, measurements.sex)
+	if _placeholder:
 		_placeholder.build_hair(style.placeholder, _hair_root, _hair_material)
+	elif path != "" and ResourceLoader.exists(path):
+		var hair := (load(path) as PackedScene).instantiate()
+		_use_hair_shader(hair)
+		_hair_root.add_child(hair)
+	_apply_hair_color()
+
+
+## Keeps each hair mesh's own strand texture (its alpha cuts out the strands)
+## and only tints it, through the hair shader.
+func _use_hair_shader(node: Node) -> void:
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		for i in mi.mesh.get_surface_count():
+			var original := mi.get_active_material(i) as BaseMaterial3D
+			var mat := ShaderMaterial.new()
+			mat.shader = HAIR_SHADER
+			if original and original.albedo_texture:
+				var tex := original.albedo_texture
+				mat.set_shader_parameter("strand_tex", tex)
+				mat.set_shader_parameter("strand_mean", _mean_brightness(tex))
+			mi.set_surface_override_material(i, mat)
+			_hair_shader_materials.append(mat)
+	for child in node.get_children():
+		_use_hair_shader(child)
+
+
+func _mean_brightness(tex: Texture2D) -> float:
+	var img := tex.get_image()
+	if img == null:
+		return 0.35
+	if img.is_compressed():
+		img = img.duplicate()
+		img.decompress()
+	img.resize(32, 32)
+	var total := 0.0
+	var weight := 0.0
+	for y in 32:
+		for x in 32:
+			var c := img.get_pixel(x, y)
+			total += c.get_luminance() * c.a
+			weight += c.a
+	return total / weight if weight > 0.0 else 0.35
+
+
+func _apply_hair_color() -> void:
+	var color: Color = Appearance.HAIR_COLORS[appearance.hair_color]
+	_hair_material.albedo_color = color
+	for mat in _hair_shader_materials:
+		mat.set_shader_parameter("hair_color", color)
 
 
 func _set_material_recursive(node: Node, mat: Material) -> void:

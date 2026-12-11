@@ -10,12 +10,14 @@ var appearance: Appearance
 var _use_inches := false
 var _spinboxes := {}
 var _updating := false
+var _sex_option: OptionButton
 
 
 func setup(m: BodyMeasurements, a: Appearance) -> void:
 	measurements = m
 	appearance = a
 	_build()
+	measurements.measurements_changed.connect(_on_measurements_changed)
 
 
 func _build() -> void:
@@ -39,6 +41,7 @@ func _build() -> void:
 	# --- Body ---
 	_section(box, "Body")
 	var sex_opt := _option_row(box, "Sex", ["Female", "Male"], measurements.sex)
+	_sex_option = sex_opt
 	sex_opt.item_selected.connect(func(i: int) -> void:
 		measurements.set_sex(i)
 		_sync_spinboxes())
@@ -48,7 +51,7 @@ func _build() -> void:
 		_sync_spinboxes())
 	for id in BodyMeasurements.FIELDS:
 		var sb := SpinBox.new()
-		sb.step = 0.5
+		sb.step = 0.1
 		sb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		sb.value_changed.connect(_on_measurement_changed.bind(id))
 		_row(box, BodyMeasurements.FIELDS[id][0], sb)
@@ -136,8 +139,16 @@ func _dict_option(box: VBoxContainer, label: String, choices: Dictionary, prop: 
 	opt.item_selected.connect(func(i: int) -> void: appearance.set_value(prop, keys[i]))
 
 
+## Shows changes made outside the panel (scripts, loading a character).
+func _on_measurements_changed() -> void:
+	if not _updating:
+		_sync_spinboxes()
+
+
 func _sync_spinboxes() -> void:
 	_updating = true
+	if _sex_option:
+		_sex_option.selected = measurements.sex
 	var f := 1.0 / BodyMeasurements.CM_PER_INCH if _use_inches else 1.0
 	for id in _spinboxes:
 		var sb: SpinBox = _spinboxes[id]

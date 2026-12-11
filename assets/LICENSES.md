@@ -1,6 +1,6 @@
 # Asset licences
 
-Everything in `assets/characters/` was made by `tools/blender/export_bodies.py`
+Everything in `assets/characters/` and `assets/hair/` was made by `tools/blender/export_bodies.py`
 from MakeHuman data, using MPFB 2.0.18 (the MakeHuman plugin for Blender) in
 Blender 5.0. The MPFB **code** is GPL-3.0-or-later, but none of it ships in
 this project: only the data below is baked into the `.glb` files.
@@ -25,6 +25,9 @@ them when it imports them. They are the same textures listed below.
 | Eyelashes `eyelashes01` | MakeHuman system assets pack | CC0 | `.mhclo` header |
 | Teeth `teeth_base` | MakeHuman system assets pack | CC0 | `.mhclo` header |
 | Tongue `tongue01` | MakeHuman system assets pack | CC0 | `.mhclo` header |
+| Measurement targets `wrist-circ`, `calf-circ`, `ankle-circ`, and `l/r-lowerarm-fat-incr/decr` (summed into the `forearm-circ-*` shape keys) | MPFB `data/targets/{hands,arms,legs,feet}/` | CC0 | MakeHuman's 2020 CC0 release, as above |
+| Hair `afro01`, `bob01`, `bob02`, `braid01`, `long01`, `ponytail01`, `short01`, `short02`, `short03`, `short04` (+ their `*_diffuse.png` strand textures), fitted to each body as `assets/hair/<style>_<sex>.gltf` | MakeHuman system assets pack, `hair/` | CC0 | `.mhclo` header: "explicitly released as CC0 in september 2020", copyright holder Data Collection AB |
+| `calibration.json` | Measured from the bodies above by `tools/blender/calibrate.py` | CC0 (derived) | — |
 | Underwear (`Bra_underwear`, `Briefs_underwear`) | Made by `export_bodies.py`: cut from the CC0 body surface above | CC0 (derived from CC0 data) | — |
 
 The MakeHuman system assets pack is `makehuman_system_assets_cc0.zip` from

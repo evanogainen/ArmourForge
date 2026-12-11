@@ -1,4 +1,4 @@
-# Asset pipeline: MPFB to Godot
+﻿# Asset pipeline: MPFB to Godot
 
 This is how the realistic female and male bodies get into the app. It needs
 Blender 4.2 or later and the MPFB extension
@@ -16,8 +16,14 @@ blender -b --python tools/blender/export_bodies.py -- [female] [male] [--preview
 
 It uses MPFB's own Python services (HumanService, TargetService,
 ExportService), so it needs the MPFB extension and the system asset pack
-installed in the Blender profile it runs with. It reports any target in
-`BodySolver.CALIBRATION` that MPFB does not have.
+installed in the Blender profile it runs with. It reports any measurement
+target (`MEASURE_KEYS` in the script) that MPFB does not have.
+
+It also fits MakeHuman's ten CC0 hair styles to each body and writes them
+to `assets/hair/<style>_<sex>.gltf` (glTF with a separate `.bin`, so both
+fits share one strand texture PNG). `--no-hair` skips them. In the app,
+`shaders/hair.gdshader` keeps each style's strand texture, alpha included,
+and only tints it with the chosen hair colour.
 
 The MakeHuman CC0 system assets have **no underwear**, so the script cuts the
 underwear from the body surface itself (step 3 below is not done with MPFB
@@ -56,7 +62,10 @@ For each sex, in Blender with MPFB:
 
 The app changes body shape through shape keys named after MakeHuman's measure
 targets, for example `measure-waist-circ-incr` and `measure-waist-circ-decr`.
-The full list is in `scripts/body_solver.gd` (`CALIBRATION`).
+The full list is `MEASURE_KEYS` in `tools/blender/export_bodies.py`. MakeHuman
+has no forearm circumference target, so the forearm keys
+(`forearm-circ-incr/decr`) are the sum of the left and right
+`lowerarm-fat` targets.
 
 For each target, use MPFB's "load target" / shape-key options to add it as a
 shape key at value 0, keeping the target's name. The underwear must follow the
@@ -71,8 +80,8 @@ Export as glTF binary (`.glb`) with **Shape Keys**, **Skinning** and
 - `assets/characters/female.glb`
 - `assets/characters/male.glb`
 
-Hair styles are exported the same way to `assets/hair/<style>.glb`, matching
-the paths in `scripts/appearance.gd`.
+Hair styles are exported per body to `assets/hair/<style>_<sex>.gltf`,
+matching `Appearance.HAIR_STYLES`.
 
 ## 4. Makeup masks
 
@@ -83,10 +92,27 @@ automatically.
 
 ## 5. Calibrate
 
-`BodySolver.CALIBRATION` holds how many centimetres each shape key changes at
-weight 1.0. These are placeholders. Once the real bodies are in, measure each
-key's effect on the mesh (circumference at the landmark height) and update the
-numbers so that typing a waist of 80 cm gives an 80 cm waist.
+After every export, run
+
+```
+blender -b --factory-startup --python tools/blender/calibrate.py
+```
+
+It measures both bodies the way a tape measure would (convex hull of a
+slice at each landmark, over the underwear) while stepping each
+measurement's shape keys from -1 to 2 (grow keys go past full strength while the\ncurve stays smooth), and writes
+`assets/characters/calibration.json`: the unshaped body's measurements, each
+measurement's curve, and each key's side effects on the other measurements
+and on height. `BodySolver` reads it and solves all the weights together, so
+the values typed into the app come out on the mesh. It also prints the base
+measurements, which must be copied into `BodyMeasurements.DEFAULTS`.
+
+To check the solver against the real meshes:
+
+```
+godot --headless -s res://tests/dump_solver.gd -- solver.json
+blender -b --factory-startup --python tools/blender/calibrate.py -- --verify solver.json
+```
 
 ## Realism
 

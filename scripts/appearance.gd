@@ -13,17 +13,33 @@ const SKIN_TONES := {
 	"Deep": Color(0.33, 0.21, 0.15),
 }
 
-## Hair styles. "scene" points at a glTF exported from MPFB's CC0 hair; the
-## placeholder shape is used until that file exists.
+## Hair styles, from MakeHuman's CC0 hair. "file" is the stem of the glTF
+## files tools/blender/export_bodies.py writes, fitted to each body:
+## res://assets/hair/<file>_female.gltf and <file>_male.gltf. "placeholder"
+## is the shape the stand-in body uses when the real bodies are missing.
 const HAIR_STYLES := {
-	"None": {"scene": "", "placeholder": "none"},
-	"Buzz cut": {"scene": "res://assets/hair/buzz.glb", "placeholder": "buzz"},
-	"Short": {"scene": "res://assets/hair/short.glb", "placeholder": "short"},
-	"Bob": {"scene": "res://assets/hair/bob.glb", "placeholder": "bob"},
-	"Long": {"scene": "res://assets/hair/long.glb", "placeholder": "long"},
-	"Ponytail": {"scene": "res://assets/hair/ponytail.glb", "placeholder": "ponytail"},
-	"Bun": {"scene": "res://assets/hair/bun.glb", "placeholder": "bun"},
+	"None": {"file": "", "placeholder": "none"},
+	"Short": {"file": "short", "placeholder": "short"},
+	"Short tousled": {"file": "short_tousled", "placeholder": "short"},
+	"Short layered": {"file": "short_layered", "placeholder": "short"},
+	"Short swept": {"file": "short_swept", "placeholder": "short"},
+	"Bob": {"file": "bob", "placeholder": "bob"},
+	"Straight bob": {"file": "straight_bob", "placeholder": "bob"},
+	"Long": {"file": "long", "placeholder": "long"},
+	"Ponytail": {"file": "ponytail", "placeholder": "ponytail"},
+	"Braid": {"file": "braid", "placeholder": "long"},
+	"Afro": {"file": "afro", "placeholder": "bob"},
 }
+const HAIR_PATH := "res://assets/hair/%s_%s.gltf"
+
+
+## The hair file for a style and sex, or "" for no hair.
+static func hair_path(style: String, sex: BodyMeasurements.Sex) -> String:
+	var file: String = HAIR_STYLES[style].file
+	if file == "":
+		return ""
+	return HAIR_PATH % [file, "male" if sex == BodyMeasurements.Sex.MALE else "female"]
+
 
 const HAIR_COLORS := {
 	"Black": Color(0.04, 0.03, 0.03),

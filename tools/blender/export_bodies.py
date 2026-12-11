@@ -4,7 +4,7 @@ Run headless from the repository root, with your normal Blender profile (MPFB
 must be installed from extensions.blender.org and the MakeHuman CC0 system
 asset pack loaded into it):
 
-    blender -b --python tools/blender/export_bodies.py -- [female] [male] [--preview DIR]
+    blender -b --python tools/blender/export_bodies.py -- [female] [male] [--no-hair] [--preview DIR]
 
 --preview DIR also writes workbench renders (underwear in red) and a .blend
 of each body to DIR, for checking the result.
@@ -12,7 +12,8 @@ of each body to DIR, for checking the result.
 For each sex this builds an MPFB human (gender 0.0 / 1.0, every other macro at
 its default), bakes the macros into the mesh, adds the game-engine skeleton,
 the default skin, eyes, eyebrows, eyelashes, teeth and tongue, then loads the
-measurement targets listed in scripts/body_solver.gd as shape keys at 0.
+measurement shape keys in MEASURE_KEYS at 0. It also fits every CC0 hair
+style to the body and exports each to assets/hair/<style>_<sex>.gltf.
 
 The MakeHuman CC0 system assets contain no underwear, so the underwear is cut
 from the body surface itself (a bra and briefs for the female body, briefs for
@@ -28,7 +29,6 @@ keys, skinning and materials).
 """
 
 import os
-import re
 import sys
 
 import bmesh
@@ -47,7 +47,6 @@ from bl_ext.blender_org.mpfb.services import (  # pylint: disable=import-error
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 OUT_DIR = os.path.join(REPO, "assets", "characters")
-SOLVER = os.path.join(REPO, "scripts", "body_solver.gd")
 
 SKINS = {
     "female": "young_caucasian_female/young_caucasian_female.mhmat",
@@ -69,13 +68,98 @@ def log(*args):
     print("[export_bodies]", *args, flush=True)
 
 
-def solver_targets():
-    """Every shape key name that BodySolver.CALIBRATION drives."""
-    with open(SOLVER, encoding="utf-8") as f:
-        text = f.read()
-    block = text[text.index("const CALIBRATION"):]
-    block = block[:block.index("\n}")]
-    return re.findall(r'"(measure-[a-z0-9-]+)"', block)
+# Shape keys the app drives, and the MakeHuman targets each is made from. Most
+# are MakeHuman's own "measure" targets; MakeHuman has no forearm
+# circumference target, so the forearm keys add up the left and right
+# lower-arm "fat" targets. tools/blender/calibrate.py measures what each key
+# does and writes assets/characters/calibration.json for BodySolver.
+MEASURE_KEYS = {}
+for _name in ("neck-circ", "shoulder-dist", "bust-circ", "underbust-circ", "waist-circ",
+              "hips-circ", "upperarm-circ", "thigh-circ", "upperleg-height",
+              "wrist-circ", "calf-circ", "ankle-circ"):
+    for _dir in ("incr", "decr"):
+        MEASURE_KEYS[f"measure-{_name}-{_dir}"] = [f"measure-{_name}-{_dir}"]
+for _dir in ("incr", "decr"):
+    MEASURE_KEYS[f"forearm-circ-{_dir}"] = [f"l-lowerarm-fat-{_dir}", f"r-lowerarm-fat-{_dir}"]
+
+# Hair styles: CC0 MakeHuman system asset -> file stem in assets/hair/.
+HAIR = {
+    "afro01": "afro", "bob01": "bob", "bob02": "straight_bob", "braid01": "braid",
+    "long01": "long", "ponytail01": "ponytail", "short01": "short",
+    "short02": "short_tousled", "short03": "short_layered", "short04": "short_swept",
+}
+HAIR_DIR = os.path.join(REPO, "assets", "hair")
+
+
+def load_measure_keys(basemesh):
+    """Add every MEASURE_KEYS shape key at weight 0. Returns the MakeHuman
+    targets that could not be found."""
+    missing = []
+    for key, targets in MEASURE_KEYS.items():
+        paths = []
+        for target in targets:
+            path = TargetService.target_full_path(target)
+            if not path or os.path.basename(path).split(".")[0] != target:
+                missing.append(target)
+            else:
+                paths.append(path)
+        if len(paths) != len(targets):
+            continue
+        if len(paths) == 1:
+            TargetService.load_target(basemesh, paths[0], weight=0.0, name=key)
+            continue
+        # Several targets: add them up into one key.
+        basis = basemesh.data.shape_keys.key_blocks[0]
+        total = [Vector() for _ in basis.data]
+        for path in paths:
+            kb = TargetService.load_target(basemesh, path, weight=0.0, name="tmp-" + key)
+            for i, pt in enumerate(kb.data):
+                total[i] += pt.co - basis.data[i].co
+            basemesh.shape_key_remove(kb)
+        kb = basemesh.shape_key_add(name=key, from_mix=False)
+        for i, pt in enumerate(kb.data):
+            pt.co = basis.data[i].co + total[i]
+        kb.value = 0.0
+    return missing
+
+
+def export_hair(basemesh, sex):
+    """Fit each CC0 hair style to this body and export it on its own, in the
+    body's coordinates, to assets/hair/<style>_<sex>.gltf. The hair is then
+    removed again, with anything it added to the body."""
+    os.makedirs(HAIR_DIR, exist_ok=True)
+    for asset, stem in HAIR.items():
+        groups_before = {g.name for g in basemesh.vertex_groups}
+        mods_before = {m.name for m in basemesh.modifiers}
+        hair = HumanService.add_mhclo_asset(asset_path("hair", f"{asset}/{asset}.mhclo"), basemesh,
+                                            asset_type="hair", subdiv_levels=0,
+                                            material_type="GAMEENGINE", set_up_rigging=False,
+                                            interpolate_weights=False, import_subrig=False,
+                                            import_weights=False)
+        hair.name = hair.data.name = "Hair_" + stem
+        world = hair.matrix_world.copy()
+        hair.parent = None
+        hair.matrix_world = world
+        for m in list(hair.modifiers):
+            hair.modifiers.remove(m)
+        ObjectService.deselect_and_deactivate_all()
+        hair.select_set(True)
+        bpy.context.view_layer.objects.active = hair
+        # Separate .gltf + .bin + .png, so the female and male fits of a style
+        # share one texture file instead of embedding it twice.
+        path = os.path.join(HAIR_DIR, f"{stem}_{sex}.gltf")
+        bpy.ops.export_scene.gltf(filepath=path, export_format="GLTF_SEPARATE", use_selection=True,
+                                  export_apply=True, export_morph=False, export_skins=False,
+                                  export_materials="EXPORT", export_animations=False,
+                                  export_yup=True)
+        log(sex, ": hair", stem)
+        bpy.data.objects.remove(hair, do_unlink=True)
+        for m in list(basemesh.modifiers):
+            if m.name not in mods_before:
+                basemesh.modifiers.remove(m)
+        for g in list(basemesh.vertex_groups):
+            if g.name not in groups_before:
+                basemesh.vertex_groups.remove(g)
 
 
 def clear_scene():
@@ -424,7 +508,7 @@ def _underwear_material():
 # Building one body
 # ---------------------------------------------------------------------------
 
-def build(sex):
+def build(sex, export_hair_too=True):
     clear_scene()
     male = sex == "male"
     macros = TargetService.get_default_macro_info_dict()
@@ -451,15 +535,11 @@ def build(sex):
         parts.append((obj, export_name))
 
     log(sex, ": measurement shape keys")
-    missing = []
-    for target in solver_targets():
-        path = TargetService.target_full_path(target)
-        if not path or os.path.basename(path).split(".")[0] != target:
-            missing.append(target)
-            continue
-        TargetService.load_target(basemesh, path, weight=0.0, name=target)
-    loaded = [k.name for k in basemesh.data.shape_keys.key_blocks]
-    log(sex, ": shape keys", loaded)
+    missing = load_measure_keys(basemesh)
+    log(sex, ": %d shape keys" % (len(basemesh.data.shape_keys.key_blocks) - 1))
+
+    if export_hair_too:
+        export_hair(basemesh, sex)
 
     if not male:
         _load_garment_keys(basemesh, BRA_FLATTEN)
@@ -540,9 +620,10 @@ def main():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     preview_dir = argv[argv.index("--preview") + 1] if "--preview" in argv else None
     sexes = [a for a in argv if a in ("female", "male")] or ["female", "male"]
+    with_hair = "--no-hair" not in argv
     all_missing = set()
     for sex in sexes:
-        _body, _rig, missing = build(sex)
+        _body, _rig, missing = build(sex, with_hair)
         all_missing.update(missing)
         export(sex)
         if preview_dir:
@@ -551,7 +632,7 @@ def main():
     if all_missing:
         log("MISSING TARGETS:", sorted(all_missing))
     else:
-        log("all solver targets found")
+        log("all measurement targets found")
 
 
 main()
