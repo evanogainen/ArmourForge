@@ -23,7 +23,8 @@ treat JSON as a resource on its own. `tests/`, `tools/`, `docs/` and
 shipped as plain files next to the app instead (`samples/armour/` beside the
 `.exe` / Linux binary, or beside `ArmourForge.app`), and in an exported build
 the Add Armour dialog opens in that folder when it's there. The GitHub
-Actions workflow adds it, with `assets/LICENSES.md`, to each download.
+Actions workflow and `tools/package_release.sh` add it, with `LICENSE.md` and
+`assets/LICENSES.md`, to each download.
 
 ## Where files go at runtime
 
@@ -57,8 +58,8 @@ Then copy `samples/armour` next to the result if you want the samples.
 
 ## Making a release without GitHub Actions
 
-`tools/package_release.sh` does the exports above, adds the samples and
-`LICENSES.md`, and writes the three downloads plus `SHA256SUMS.txt` to
+`tools/package_release.sh` does the exports above, adds the samples,
+`LICENSE.md` and `LICENSES.md`, and writes the three downloads plus `SHA256SUMS.txt` to
 `dist/` (gitignored). It runs on Linux, macOS, or Git Bash / WSL on Windows,
 with Godot 4.7.1 and its templates installed:
 

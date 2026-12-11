@@ -103,7 +103,7 @@ jobs:
           for d in windows linux macos; do
             mkdir -p build/$d/samples
             cp -r samples/armour build/$d/samples/
-            cp assets/LICENSES.md build/$d/
+            cp LICENSE.md assets/LICENSES.md build/$d/
           done
           (cd build/windows && zip -qr "../../dist/$NAME-windows.zip" .)
           (cd build/linux && chmod +x ArmourForge.x86_64 && tar -czf "../../dist/$NAME-linux.tar.gz" .)

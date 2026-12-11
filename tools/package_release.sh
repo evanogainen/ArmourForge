@@ -30,7 +30,7 @@ test -s build/macos/ArmourForge.zip
 for d in windows linux macos; do
   mkdir -p "build/$d/samples"
   cp -r samples/armour "build/$d/samples/"
-  cp assets/LICENSES.md "build/$d/"
+  cp LICENSE.md assets/LICENSES.md "build/$d/"
 done
 
 (cd build/windows && zip -qr "../../dist/$NAME-windows-x86_64.zip" .)

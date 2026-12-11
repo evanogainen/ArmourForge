@@ -63,7 +63,8 @@ Download the latest version from the
 **[Releases page](https://github.com/evanogainen/ArmourForge/releases/latest)**.
 Each release has one download per system, plus `SHA256SUMS.txt` to check
 them. Each download has the app, a `samples/armour` folder of test armour
-parts and `LICENSES.md`.
+parts, `LICENSE.md` (ArmourForge's licence) and `LICENSES.md` (the
+third-party asset licences).
 
 | System | Download | To run |
 | --- | --- | --- |
@@ -210,6 +211,16 @@ To make a build yourself, install the matching export templates in Godot
 (**Editor > Manage Export Templates**), then use **Project > Export**. Or run
 the Build workflow from the repository's Actions tab, or push a `v*` tag to
 also create a release.
+
+## Licence
+
+ArmourForge is free to use, change and share for **non-commercial**
+purposes under the [PolyForm Noncommercial License 1.0.0](LICENSE.md).
+Personal projects, hobby use, research, teaching and charities are all fine.
+Commercial use, such as selling ArmourForge or using it in a paid product or
+service, needs permission from Andi Gordon.
+
+Third-party assets keep their own licences, listed below.
 
 ## Credits and licences
 
