@@ -11,6 +11,8 @@ var _use_inches := false
 var _spinboxes := {}
 var _updating := false
 var _sex_option: OptionButton
+var _appearance_options := {}  # property -> [OptionButton, keys]
+var _makeup_controls := {}     # layer id -> [ColorPickerButton, HSlider]
 
 
 func setup(m: BodyMeasurements, a: Appearance) -> void:
@@ -18,6 +20,7 @@ func setup(m: BodyMeasurements, a: Appearance) -> void:
 	appearance = a
 	_build()
 	measurements.measurements_changed.connect(_on_measurements_changed)
+	appearance.appearance_changed.connect(_sync_appearance)
 
 
 func _build() -> void:
@@ -84,7 +87,10 @@ func _build() -> void:
 		h.add_child(picker)
 		h.add_child(slider)
 		_row(makeup, Appearance.MAKEUP_LAYERS[id][0], h)
+		_makeup_controls[id] = [picker, slider]
 		var apply := func(_v = null) -> void:
+			if _updating:
+				return
 			appearance.set_makeup(id, picker.color, slider.value)
 			focus_requested.emit(1.55, 0.9)
 		picker.color_changed.connect(apply)
@@ -130,6 +136,19 @@ func _dict_option(box: VBoxContainer, label: String, choices: Dictionary, prop: 
 	var keys := choices.keys()
 	var opt := _option_row(box, label, keys, keys.find(appearance.get(prop)))
 	opt.item_selected.connect(func(i: int) -> void: appearance.set_value(prop, keys[i]))
+	_appearance_options[prop] = [opt, keys]
+
+
+## Shows appearance changes made outside the panel (opening a project).
+func _sync_appearance() -> void:
+	_updating = true
+	for prop in _appearance_options:
+		var pair: Array = _appearance_options[prop]
+		pair[0].select(pair[1].find(appearance.get(prop)))
+	for id in _makeup_controls:
+		_makeup_controls[id][0].color = appearance.makeup[id].color
+		_makeup_controls[id][1].set_value_no_signal(appearance.makeup[id].amount)
+	_updating = false
 
 
 ## Shows changes made outside the panel (scripts, loading a character).

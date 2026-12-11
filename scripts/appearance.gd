@@ -88,3 +88,26 @@ func set_value(property: String, value) -> void:
 func set_makeup(id: String, color: Color, amount: float) -> void:
 	makeup[id] = {"color": color, "amount": clampf(amount, 0.0, 1.0)}
 	appearance_changed.emit()
+
+
+func to_dict() -> Dictionary:
+	return {"skin_tone": skin_tone, "hair_style": hair_style, "hair_color": hair_color,
+			"underwear_color": underwear_color, "makeup": makeup.duplicate(true)}
+
+
+## Restores what to_dict() wrote. Names that are no longer offered (a hair
+## style that was removed, say) keep the current choice.
+func apply_dict(d: Dictionary) -> void:
+	for pair in [["skin_tone", SKIN_TONES], ["hair_style", HAIR_STYLES],
+			["hair_color", HAIR_COLORS], ["underwear_color", UNDERWEAR_COLORS]]:
+		var v: Variant = d.get(pair[0])
+		if v is String and pair[1].has(v):
+			set(pair[0], v)
+	var saved: Variant = d.get("makeup", {})
+	for id in MAKEUP_LAYERS:
+		var layer: Variant = saved.get(id) if saved is Dictionary else null
+		if layer is Dictionary and layer.get("color") is Color:
+			makeup[id] = {"color": layer.color, "amount": clampf(float(layer.get("amount", 0.0)), 0.0, 1.0)}
+		else:
+			makeup[id] = {"color": MAKEUP_LAYERS[id][1], "amount": 0.0}
+	appearance_changed.emit()

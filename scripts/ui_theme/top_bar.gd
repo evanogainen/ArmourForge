@@ -1,11 +1,12 @@
 extends PanelContainer
-## The bar along the top: app name and action buttons on the left, theme
-## switch on the right.
+## The bar along the top: app name, action buttons and a status message on
+## the left, theme switch on the right.
 
 const HEIGHT := 48
 
 var _buttons := {}
 var _actions: HBoxContainer
+var _status: Label
 
 
 func setup(themes: ThemeManager) -> void:
@@ -25,10 +26,14 @@ func setup(themes: ThemeManager) -> void:
 	_actions = HBoxContainer.new()
 	_actions.add_theme_constant_override("separation", 6)
 	row.add_child(_actions)
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(spacer)
+	_status = Label.new()
+	_status.theme_type_variation = "HintLabel"
+	_status.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_status.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_status.clip_text = true
+	_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_status.mouse_filter = Control.MOUSE_FILTER_PASS
+	row.add_child(_status)  # expands, pushing the theme switch to the right
 
 	var label := Label.new()
 	label.text = "Theme"
@@ -68,6 +73,13 @@ func add_action(text: String, on_pressed: Callable) -> Button:
 		_actions.add_child(pad)
 	_actions.add_child(b)
 	return b
+
+
+## A short message next to the action buttons, such as "Saved knight.armourforge".
+## The full text shows as a tooltip when it doesn't fit.
+func set_status(text: String) -> void:
+	_status.text = ("   " + text) if text != "" else ""
+	_status.tooltip_text = text
 
 
 func _on_theme_changed(spec: UiThemeSpec) -> void:

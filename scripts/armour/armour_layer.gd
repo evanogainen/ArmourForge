@@ -83,14 +83,13 @@ func _extent(slot_id: String) -> float:
 	return maxf(s.x, s.z) if slots[slot_id].proj == "cyl" else maxf(s.x, maxf(s.y, s.z))
 
 
-## Saves the orientation set in the Realign dialog, remembers it for the
-## file, and puts the piece back on the body (auto-fit, or snap keeping its
+## Saves the orientation set in the Realign dialog on the piece (and so in
+## the project when it is saved), and puts the piece back on the body (auto-fit, or snap keeping its
 ## scale). The hand-set rotation is cleared, since it was relative to the old
 ## orientation.
 func set_orientation(piece: ArmourPiece, b: Basis, refit := true) -> void:
 	piece.orientation = b.orthonormalized()
 	piece.rotation_deg = Vector3.ZERO
-	ArmourOrientationStore.remember(piece)
 	if refit:
 		auto_fit(piece)
 	else:
@@ -126,7 +125,6 @@ func import_piece(path: String, slot_id: String, fit_type: int, side: String,
 	piece.slot_id = slot_id
 	piece.fit_type = fit_type
 	piece.side = side
-	piece.orientation = ArmourOrientationStore.lookup(piece)
 	add_child(piece)
 	if auto_fit:
 		self.auto_fit(piece)
@@ -138,10 +136,14 @@ func import_piece(path: String, slot_id: String, fit_type: int, side: String,
 
 ## Reloads a piece's file with new units or up axis, keeping its slot.
 func reload_piece(piece: ArmourPiece, units: int, up: int) -> String:
+	if not FileAccess.file_exists(piece.source_path):
+		return "Can't find %s, so it can't be read again with other units or axes." % piece.source_path
+	var old_up := piece.up_axis
 	var err := piece.load_from(piece.source_path, units, up, piece.mirrored)
 	if err == "":
 		# A new up axis turns the mesh, so the old orientation no longer fits.
-		piece.orientation = ArmourOrientationStore.lookup(piece)
+		if piece.up_axis != old_up:
+			piece.orientation = Basis.IDENTITY
 		snap(piece)
 	return err
 
@@ -157,11 +159,8 @@ func mirror_piece(piece: ArmourPiece) -> ArmourPiece:
 	copy.resolved_units = piece.resolved_units
 	copy.up_axis = piece.up_axis
 	copy.mirrored = not piece.mirrored
-	var raw := ArmourMeshImporter.load_file(piece.source_path)
-	if not raw.ok:
-		copy.free()
-		return null
-	copy.set_triangles(ArmourMeshImporter.to_godot(raw.triangles, piece.resolved_units, piece.up_axis))
+	# From the piece's own mesh, so this works when the file has gone.
+	copy.set_triangles(piece.unmirrored_triangles())
 	copy.name = piece.name + "_mirror"
 	copy.slot_id = target
 	copy.fit_type = piece.fit_type
@@ -269,6 +268,56 @@ func set_gap_mm(mm: float) -> void:
 
 static func _uniform(s: Vector3) -> float:
 	return (s.x + s.y + s.z) / 3.0
+
+
+# --- Projects ---------------------------------------------------------------
+
+func settings_to_dict() -> Dictionary:
+	return {"gap_mm": gap_mm, "stretch": stretch, "refit_on_change": refit_on_change}
+
+
+func apply_settings(d: Dictionary) -> void:
+	var gap: Variant = d.get("gap_mm", GAP_TIGHT_MM)
+	set_gap_mm(gap if gap is float or gap is int else GAP_TIGHT_MM)
+	stretch = bool(d.get("stretch", false))
+	refit_on_change = bool(d.get("refit_on_change", false))
+
+
+## Removes every piece at once (before opening a project).
+func clear_pieces() -> void:
+	for p in pieces():
+		remove_child(p)
+		p.queue_free()
+	pieces_changed.emit()
+
+
+## Puts pieces saved in a project back on the body exactly as they were
+## (no fitting). Call after the body has been restored. Returns a message for
+## each piece that could not be restored.
+func restore_pieces(saved: Array) -> PackedStringArray:
+	_refresh_timer.stop()  # the body was just set; don't refit on top of the saved fit
+	_regions.clear()
+	_fitters.clear()
+	var problems := PackedStringArray()
+	for d in saved:
+		if not d is Dictionary:
+			continue
+		var piece := ArmourPiece.new()
+		var err := piece.restore(d)
+		if err == "" and not slots.has(piece.slot_id):
+			err = "unknown body part %s" % piece.slot_id
+		if err != "":
+			problems.append("%s: %s" % [str(d.get("source_path", "piece")).get_file(), err])
+			piece.free()
+			continue
+		add_child(piece)
+		var r := region(piece.slot_id)
+		if not r.is_empty():
+			piece.frame = r.frame
+		piece.apply_placement()
+		measure(piece)
+	pieces_changed.emit()
+	return problems
 
 
 # --- Report -----------------------------------------------------------------

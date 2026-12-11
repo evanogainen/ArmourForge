@@ -55,8 +55,23 @@ through its middle the way the limb runs through it, with the arrow pointing
 out of the front (or the outside of a plate). **Guess from shape** lines up
 its longest direction for you. **Save orientation** stores it on the piece;
 snapping, auto-fit and mirroring then build on it, and the scale report lists
-it. It is also remembered for the file in `user://armour_orientations.cfg`,
-so importing the same file again starts from it.
+it. Save the project to keep it.
+
+## Projects
+
+**Save Project** and **Load Project** in the top bar save and open the whole
+setup as one `.armourforge` file: the body and measurements, skin, hair,
+underwear and makeup, the fit settings, and every armour piece with its body
+part, type, side, position, rotation, scale, visibility and saved
+orientation. Ctrl+S saves to the open project (Ctrl+Shift+S asks for a new
+name) and Ctrl+O opens one.
+
+Each piece's mesh is stored inside the project along with the path of the
+armour file it came from, so a project opens the same after the files move
+or on another computer. If the original isn't at its saved path, ArmourForge
+looks in the same place relative to the project (for a folder moved or
+copied as a whole). A missing original is only needed to read the file again
+with other units or up axis; the armour panel says which ones weren't found.
 
 ## Tests
 
@@ -64,6 +79,8 @@ so importing the same file again starts from it.
 godot --headless --import
 godot --headless -s res://tests/smoke_test.gd
 godot --headless -s res://tests/theme_test.gd
+godot --headless -s res://tests/armour_test.gd
+godot --headless -s res://tests/project_test.gd
 ```
 
 `tests/screenshot.gd` renders the creator to a PNG (needs a display or
@@ -85,6 +102,8 @@ need signing and notarisation to open without warnings on other machines.
 | `scripts/character.gd` | Loads the body and applies shape and appearance |
 | `scripts/placeholder_body.gd` | Primitive mannequin used until real assets exist |
 | `scripts/creator_ui.gd` | The side panel |
+| `scripts/project_file.gd` | Saving and opening `.armourforge` projects |
+| `scripts/project_menu.gd` | Save Project / Load Project buttons, dialogs and shortcuts |
 | `shaders/skin.gdshader` | Skin with subsurface scattering and makeup layers |
 
 ## Licensing of assets

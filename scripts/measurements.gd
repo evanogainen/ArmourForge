@@ -81,3 +81,18 @@ func ratio(id: String) -> float:
 
 func to_dict() -> Dictionary:
 	return {"sex": Sex.keys()[sex], "measurements_cm": values.duplicate()}
+
+
+## Restores what to_dict() wrote. Unknown fields are ignored and values are
+## clamped to their ranges; anything missing keeps the default for the sex.
+func apply_dict(d: Dictionary) -> void:
+	var sex_name: String = str(d.get("sex", Sex.keys()[sex]))
+	if Sex.keys().has(sex_name):
+		sex = Sex.keys().find(sex_name)
+	values = DEFAULTS[sex].duplicate()
+	var saved: Variant = d.get("measurements_cm", {})
+	if saved is Dictionary:
+		for id in saved:
+			if FIELDS.has(id) and (saved[id] is float or saved[id] is int):
+				values[id] = clampf(saved[id], FIELDS[id][1], FIELDS[id][2])
+	measurements_changed.emit()

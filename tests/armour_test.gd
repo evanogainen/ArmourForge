@@ -330,10 +330,8 @@ func _check_panel(main: Node3D, layer: ArmourLayer) -> void:
 
 ## Realign dialog and saved orientation: a vambrace lying on its side fits
 ## like the upright one once its orientation is saved, and the orientation
-## is mirrored, remembered for the file and shown in the report.
+## is mirrored and shown in the report. (Projects save it: project_test.gd.)
 func _check_realign(dir: String, main: Node3D, layer: ArmourLayer) -> void:
-	ArmourOrientationStore.path = OS.get_user_data_dir().path_join("armour_test/orientations.cfg")
-	DirAccess.remove_absolute(ArmourOrientationStore.path)
 	var path := dir.path_join("vambrace.stl")
 	var upright: ArmourPiece = layer.import_piece(path, "forearm_l", ArmourSlots.FitType.ENCASING, "outer")
 	_check(not upright.has_orientation(), "new file starts with no orientation")
@@ -387,9 +385,7 @@ func _check_realign(dir: String, main: Node3D, layer: ArmourLayer) -> void:
 	_check(ui._report.text.contains("realigned"), "scale report shows realigned pieces")
 
 	var again: ArmourPiece = layer.import_piece(path, "forearm_r", ArmourSlots.FitType.ENCASING, "outer")
-	_check(again.orientation.is_equal_approx(tilt.inverse()), "orientation is remembered for the file")
-	ArmourOrientationStore.path = "user://armour_test_orientations_unused.cfg"
-	DirAccess.remove_absolute(ArmourOrientationStore.path)
+	_check(not again.has_orientation(), "a new import starts unaligned (orientations live in projects)")
 	ui.open_realign_dialog()
 	var esc := InputEventAction.new()
 	esc.action = "ui_cancel"

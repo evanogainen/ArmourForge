@@ -41,8 +41,9 @@ func _setup_armour() -> void:
 	camera.view_shift = 0.0
 
 
-## Switchable UI themes (scripts/ui_theme/): a top bar with the theme switch,
-## the side panels moved below it, and HUD brackets for themes that use them.
+## Switchable UI themes (scripts/ui_theme/): a top bar with the project and
+## armour buttons and the theme switch, the side panels moved below it, and
+## HUD brackets for themes that use them.
 func _setup_themes() -> void:
 	var themes := ThemeManager.new()
 	themes.name = "ThemeManager"
@@ -58,6 +59,12 @@ func _setup_themes() -> void:
 	bar.name = "TopBar"
 	$UI.add_child(bar)
 	bar.setup(themes)
+	var projects := ProjectMenu.new()
+	projects.name = "ProjectMenu"
+	add_child(projects)
+	projects.setup(character, character.get_node("Armour"), $UI/ArmourUI, bar)
+	bar.add_action("Save Project", projects.ask_save)
+	bar.add_action("Load Project", projects.ask_open)
 	bar.add_action("Add Armour", $UI/ArmourUI.open_add_dialog)
 	themes.theme_changed.connect($UI/ArmourUI.apply_theme_spec)
 	themes.setup(self)

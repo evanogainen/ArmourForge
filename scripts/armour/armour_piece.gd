@@ -75,22 +75,86 @@ func load_from(path: String, unit_choice := ArmourMeshImporter.Units.AUTO,
 ## Takes triangles in metres and Godot axes; centres them and builds the mesh.
 func set_triangles(tris: PackedVector3Array) -> void:
 	if mirrored:
-		for i in tris.size():
-			tris[i].x = -tris[i].x
-		for i in range(0, tris.size(), 3):  # keep faces pointing outwards
-			var t := tris[i + 1]
-			tris[i + 1] = tris[i + 2]
-			tris[i + 2] = t
+		tris = flip_x(tris)
 	var aabb := AABB(tris[0], Vector3.ZERO)
 	for v in tris:
 		aabb = aabb.expand(v)
 	var centre := aabb.get_center()
 	for i in tris.size():
 		tris[i] -= centre
+	_use_triangles(tris, aabb.size)
+
+
+func _use_triangles(tris: PackedVector3Array, size: Vector3) -> void:
 	triangles = tris
-	size_m = aabb.size
+	size_m = size
 	mesh = _build_mesh(tris)
 	samples = _sample_surface(tris)
+
+
+## The mirror image of a triangle list across X, faces still pointing out.
+static func flip_x(tris: PackedVector3Array) -> PackedVector3Array:
+	var out := tris.duplicate()
+	for i in out.size():
+		out[i].x = -out[i].x
+	for i in range(0, out.size(), 3):
+		var t := out[i + 1]
+		out[i + 1] = out[i + 2]
+		out[i + 2] = t
+	return out
+
+
+## This piece's triangles as the un-mirrored file gives them (centred).
+func unmirrored_triangles() -> PackedVector3Array:
+	return flip_x(triangles) if mirrored else triangles
+
+
+# --- Saving in a project ----------------------------------------------------
+
+## Everything needed to rebuild the piece, including its triangles, so a
+## project opens even when the original file has moved or gone.
+func to_dict() -> Dictionary:
+	return {
+		"name": String(name), "source_path": source_path,
+		"units": units, "resolved_units": resolved_units, "up_axis": up_axis,
+		"mirrored": mirrored, "slot_id": slot_id, "fit_type": fit_type, "side": side,
+		"scale_factors": scale_factors, "offset": offset, "rotation_deg": rotation_deg,
+		"orientation": orientation, "frame": frame, "visible": visible,
+		"triangles": triangles,
+	}
+
+
+## Rebuilds a piece from to_dict(). Returns "" or an error message.
+func restore(d: Dictionary) -> String:
+	var tris: Variant = d.get("triangles")
+	if not tris is PackedVector3Array or tris.size() < 3 or tris.size() % 3 != 0:
+		return "no mesh data"
+	source_path = str(d.get("source_path", ""))
+	units = clampi(int(d.get("units", 0)), 0, ArmourMeshImporter.Units.size() - 1)
+	resolved_units = clampi(int(d.get("resolved_units", 1)), 0, ArmourMeshImporter.Units.size() - 1)
+	up_axis = clampi(int(d.get("up_axis", 0)), 0, ArmourMeshImporter.UpAxis.size() - 1)
+	mirrored = bool(d.get("mirrored", false))
+	slot_id = str(d.get("slot_id", ""))
+	fit_type = clampi(int(d.get("fit_type", 0)), 0, ArmourSlots.FitType.size() - 1)
+	side = str(d.get("side", "front"))
+	scale_factors = _field(d, "scale_factors", Vector3.ONE)
+	offset = _field(d, "offset", Vector3.ZERO)
+	rotation_deg = _field(d, "rotation_deg", Vector3.ZERO)
+	orientation = _field(d, "orientation", Basis.IDENTITY)
+	frame = _field(d, "frame", Transform3D.IDENTITY)
+	visible = bool(d.get("visible", true))
+	var n := str(d.get("name", "")).validate_node_name()
+	name = n if n != "" else source_path.get_file().get_basename().validate_node_name()
+	var aabb := AABB(tris[0], Vector3.ZERO)
+	for v in tris:
+		aabb = aabb.expand(v)
+	_use_triangles(tris, aabb.size)
+	return ""
+
+
+static func _field(d: Dictionary, key: String, fallback: Variant) -> Variant:
+	var v: Variant = d.get(key)
+	return v if typeof(v) == typeof(fallback) else fallback
 
 
 func display_name() -> String:

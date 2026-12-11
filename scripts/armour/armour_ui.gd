@@ -33,6 +33,8 @@ var _dialog: Control
 var _dialog_status: Label
 var _gap_preset: OptionButton
 var _gap_custom: SpinBox
+var _fit_mode: OptionButton
+var _fit_refit: CheckBox
 var _rows_box: VBoxContainer
 var _rows := {}   # ArmourPiece -> {row, name, scale, slot, eye}
 var _empty_label: Label
@@ -185,7 +187,9 @@ func _build() -> void:
 	_gap_custom.value_changed.connect(func(v: float) -> void: layer.set_gap_mm(v))
 	var mode := _option_row(fit, "Scaling", ["Keep proportions", "Stretch to fit (per axis)"], 0)
 	mode.item_selected.connect(func(i: int) -> void: layer.stretch = i == 1)
+	_fit_mode = mode
 	var refit := CheckBox.new()
+	_fit_refit = refit
 	refit.text = "Refit when the body changes"
 	refit.toggled.connect(func(on: bool) -> void: layer.refit_on_change = on)
 	fit.add_child(refit)
@@ -698,6 +702,32 @@ func _reconnect_save(cb: Callable) -> void:
 	for c in _save_dialog.file_selected.get_connections():
 		_save_dialog.file_selected.disconnect(c.callable)
 	_save_dialog.file_selected.connect(cb)
+
+
+## Shows the layer's fit settings (after opening a project).
+func sync_fit_settings() -> void:
+	var preset := 2
+	if is_equal_approx(layer.gap_mm, ArmourLayer.GAP_TIGHT_MM):
+		preset = 0
+	elif is_equal_approx(layer.gap_mm, ArmourLayer.GAP_LOOSE_MM):
+		preset = 1
+	_gap_preset.select(preset)
+	_gap_custom.editable = preset == 2
+	_gap_custom.set_value_no_signal(layer.gap_mm)
+	_fit_mode.select(1 if layer.stretch else 0)
+	_fit_refit.set_pressed_no_signal(layer.refit_on_change)
+
+
+## Shows a message under the pieces list.
+func show_status(text: String) -> void:
+	_status.text = text
+
+
+## Closes the Add Armour and Realign dialogs (before opening a project).
+func close_dialogs() -> void:
+	close_add_dialog()
+	if _realign.is_open():
+		_realign.close_dialog()
 
 
 func _on_gap_preset(i: int) -> void:
