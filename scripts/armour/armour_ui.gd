@@ -1,6 +1,10 @@
 extends Control
-## The armour panel on the right: import STL/OBJ/3MF parts onto body slots,
-## nudge them, auto-fit them with an air gap and report the scale factors.
+## The armour panel on the right, driven by the list of imported pieces: each
+## row shows the piece's name and scale with its body part underneath, an eye
+## to show or hide it, and a right-click menu to delete it. Below the list are
+## the selected piece's settings and the fit settings, all in sections that
+## fold away. Importing and the scale report live in the "Add Armour" dialog
+## opened from the top bar (open_add_dialog).
 
 signal focus_requested(y: float, distance: float)
 signal selection_changed(piece: ArmourPiece)
@@ -8,6 +12,7 @@ signal selection_changed(piece: ArmourPiece)
 const GAP_PRESETS := ["Tight (3 mm)", "Loose (10 mm)", "Custom"]
 const SIDE_IDS := ["front", "back", "outer", "top", "shoulder"]
 const SIDE_LABELS := ["Front", "Back", "Outer side", "Top", "Shoulder (outer, up)"]
+const MENU_DELETE := 0
 
 var layer: ArmourLayer
 
@@ -22,9 +27,16 @@ var _import_fit: CheckBox
 var _file_dialog: FileDialog
 var _save_dialog: FileDialog
 var _status: Label
+var _dialog: Control
+var _dialog_status: Label
 var _gap_preset: OptionButton
 var _gap_custom: SpinBox
-var _list: ItemList
+var _rows_box: VBoxContainer
+var _rows := {}   # ArmourPiece -> {row, name, scale, slot, eye}
+var _empty_label: Label
+var _menu: PopupMenu
+var _menu_piece: ArmourPiece
+var _detail_section: CollapsibleSection
 var _detail: VBoxContainer
 var _sel_slot: OptionButton
 var _sel_type: OptionButton
@@ -46,6 +58,7 @@ func setup(l: ArmourLayer) -> void:
 	layer.pieces_changed.connect(_rebuild_list)
 	layer.piece_updated.connect(_on_piece_updated)
 	_build()
+	_build_dialog()
 	_rebuild_list()
 
 
@@ -54,13 +67,14 @@ func _build() -> void:
 	panel.set_anchors_and_offsets_preset(Control.PRESET_RIGHT_WIDE)
 	panel.custom_minimum_size.x = 360
 	panel.offset_left = -360
+	panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN  # never off the right edge
 	add_child(panel)
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	panel.add_child(scroll)
 	var box := VBoxContainer.new()
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	box.add_theme_constant_override("separation", 6)
+	box.add_theme_constant_override("separation", 8)
 	scroll.add_child(box)
 
 	var title := Label.new()
@@ -68,81 +82,28 @@ func _build() -> void:
 	title.theme_type_variation = "PanelTitle"
 	box.add_child(title)
 
-	# --- Import ---
-	_section(box, "Import a part (STL, OBJ, 3MF)")
-	_import_slot = _option_row(box, "Body part", _slot_labels(), 0)
-	_import_type = _option_row(box, "Type", ArmourSlots.FIT_LABELS, 0)
-	_import_side = _option_row(box, "Plate faces", SIDE_LABELS, 0)
-	_import_units = _option_row(box, "File units", ArmourMeshImporter.UNIT_LABELS, 0)
-	_import_up = _option_row(box, "Up axis", ["Auto", "Z up (3D print)", "Y up"], 0)
-	_import_slot.item_selected.connect(func(_i: int) -> void: _apply_slot_defaults())
-	_import_type.item_selected.connect(func(i: int) -> void: _import_side.disabled = i != 0)
-	_apply_slot_defaults()
-	_import_fit = CheckBox.new()
-	_import_fit.text = "Auto-fit on import"
-	_import_fit.button_pressed = true
-	box.add_child(_import_fit)
-	var import_btn := Button.new()
-	import_btn.text = "Import armour file..."
-	import_btn.theme_type_variation = "AccentButton"
-	import_btn.pressed.connect(func() -> void: _file_dialog.popup_centered_ratio(0.7))
-	box.add_child(import_btn)
+	# --- Pieces ---
+	var pieces := CollapsibleSection.add_to(box, "Pieces").content
+	_empty_label = _small_label("No armour yet. Use Add Armour in the top bar to import parts.")
+	pieces.add_child(_empty_label)
+	_rows_box = VBoxContainer.new()
+	_rows_box.add_theme_constant_override("separation", 2)
+	pieces.add_child(_rows_box)
+	pieces.add_child(_small_label("Click a part here or in the view to select it. Right-click a row "
+			+ "for more. In the view, drag the part to slide it, drag an arrow to move along "
+			+ "that axis, or drag the white box to scale."))
 	_status = Label.new()
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	box.add_child(_status)
+	pieces.add_child(_status)
 
-	_file_dialog = FileDialog.new()
-	_file_dialog.access = FileDialog.ACCESS_FILESYSTEM
-	_file_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILES
-	_file_dialog.filters = PackedStringArray(["*.stl, *.obj, *.3mf ; Armour models"])
-	_file_dialog.use_native_dialog = true
-	_file_dialog.files_selected.connect(_on_files_selected)
-	add_child(_file_dialog)
-	_save_dialog = FileDialog.new()
-	_save_dialog.access = FileDialog.ACCESS_FILESYSTEM
-	_save_dialog.file_mode = FileDialog.FILE_MODE_SAVE_FILE
-	_save_dialog.use_native_dialog = true
-	add_child(_save_dialog)
+	_menu = PopupMenu.new()
+	_menu.add_item("Delete", MENU_DELETE)
+	_menu.id_pressed.connect(_on_menu_id)
+	add_child(_menu)
 
-	# --- Fit settings ---
-	_section(box, "Fit")
-	_gap_preset = _option_row(box, "Air gap", GAP_PRESETS, 0)
-	_gap_custom = SpinBox.new()
-	_gap_custom.min_value = 0.0
-	_gap_custom.max_value = 100.0
-	_gap_custom.step = 0.5
-	_gap_custom.suffix = "mm"
-	_gap_custom.value = ArmourLayer.GAP_TIGHT_MM
-	_gap_custom.editable = false
-	_row(box, "Gap (mm)", _gap_custom)
-	_gap_preset.item_selected.connect(_on_gap_preset)
-	_gap_custom.value_changed.connect(func(v: float) -> void: layer.set_gap_mm(v))
-	var mode := _option_row(box, "Scaling", ["Keep proportions", "Stretch to fit (per axis)"], 0)
-	mode.item_selected.connect(func(i: int) -> void: layer.stretch = i == 1)
-	var refit := CheckBox.new()
-	refit.text = "Refit when the body changes"
-	refit.toggled.connect(func(on: bool) -> void: layer.refit_on_change = on)
-	box.add_child(refit)
-	var fit_all := Button.new()
-	fit_all.text = "Auto-fit all pieces"
-	fit_all.pressed.connect(func() -> void:
-		for p in layer.pieces():
-			layer.auto_fit(p)
-		_sync_detail())
-	box.add_child(fit_all)
-
-	# --- Pieces ---
-	_section(box, "Pieces")
-	box.add_child(_small_label("Click a part in the view to select it. Drag the part to slide it, "
-			+ "drag an arrow to move along that axis, or drag the white box to scale."))
-	_list = ItemList.new()
-	_list.custom_minimum_size.y = 110
-	_list.item_selected.connect(func(i: int) -> void: _select(layer.pieces()[i]))
-	box.add_child(_list)
-
-	_detail = VBoxContainer.new()
-	_detail.add_theme_constant_override("separation", 6)
-	box.add_child(_detail)
+	# --- Selected piece ---
+	_detail_section = CollapsibleSection.add_to(box, "Selected piece")
+	_detail = _detail_section.content
 	_sel_slot = _option_row(_detail, "Body part", _slot_labels(), 0)
 	_sel_slot.item_selected.connect(func(i: int) -> void:
 		if _selected and not _updating:
@@ -186,7 +147,7 @@ func _build() -> void:
 	_detail.add_child(buttons)
 	for b in [["Snap to body", _on_snap], ["Auto-fit", _on_auto_fit],
 			["Mirror to other side", _on_mirror], ["Export scaled STL...", _on_export_stl],
-			["Look at it", _on_focus], ["Remove", _on_remove]]:
+			["Look at it", _on_focus], ["Delete", _on_remove]]:
 		var btn := Button.new()
 		btn.text = b[0]
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -196,24 +157,158 @@ func _build() -> void:
 	_fit_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_detail.add_child(_fit_info)
 
+	# --- Fit settings ---
+	var fit := CollapsibleSection.add_to(box, "Fit").content
+	_gap_preset = _option_row(fit, "Air gap", GAP_PRESETS, 0)
+	_gap_custom = SpinBox.new()
+	_gap_custom.min_value = 0.0
+	_gap_custom.max_value = 100.0
+	_gap_custom.step = 0.5
+	_gap_custom.suffix = "mm"
+	_gap_custom.value = ArmourLayer.GAP_TIGHT_MM
+	_gap_custom.editable = false
+	_row(fit, "Gap (mm)", _gap_custom)
+	_gap_preset.item_selected.connect(_on_gap_preset)
+	_gap_custom.value_changed.connect(func(v: float) -> void: layer.set_gap_mm(v))
+	var mode := _option_row(fit, "Scaling", ["Keep proportions", "Stretch to fit (per axis)"], 0)
+	mode.item_selected.connect(func(i: int) -> void: layer.stretch = i == 1)
+	var refit := CheckBox.new()
+	refit.text = "Refit when the body changes"
+	refit.toggled.connect(func(on: bool) -> void: layer.refit_on_change = on)
+	fit.add_child(refit)
+	var fit_all := Button.new()
+	fit_all.text = "Auto-fit all pieces"
+	fit_all.pressed.connect(func() -> void:
+		for p in layer.pieces():
+			layer.auto_fit(p)
+		_sync_detail())
+	fit.add_child(fit_all)
+
+	_file_dialog = FileDialog.new()
+	_file_dialog.access = FileDialog.ACCESS_FILESYSTEM
+	_file_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILES
+	_file_dialog.filters = PackedStringArray(["*.stl, *.obj, *.3mf ; Armour models"])
+	_file_dialog.use_native_dialog = true
+	_file_dialog.files_selected.connect(_on_files_selected)
+	add_child(_file_dialog)
+	_save_dialog = FileDialog.new()
+	_save_dialog.access = FileDialog.ACCESS_FILESYSTEM
+	_save_dialog.file_mode = FileDialog.FILE_MODE_SAVE_FILE
+	_save_dialog.use_native_dialog = true
+	add_child(_save_dialog)
+
+
+# --- Add Armour dialog --------------------------------------------------------
+
+## A modal box over the view with the import settings and the scale report.
+## Built from themed controls (not a separate window) so it follows the theme.
+func _build_dialog() -> void:
+	_dialog = Control.new()
+	_dialog.name = "AddArmourDialog"
+	_dialog.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_dialog.visible = false
+	add_child(_dialog)
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.45)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.gui_input.connect(func(e: InputEvent) -> void:
+		if e is InputEventMouseButton and e.pressed:
+			close_add_dialog())
+	_dialog.add_child(dim)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_dialog.add_child(center)
+	var win := PanelContainer.new()
+	win.custom_minimum_size.x = 520
+	center.add_child(win)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 8)
+	win.add_child(box)
+
+	var title_row := HBoxContainer.new()
+	var title := Label.new()
+	title.text = "Add Armour"
+	title.theme_type_variation = "PanelTitle"
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_row.add_child(title)
+	var close := Button.new()
+	close.text = "Close"
+	close.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	close.pressed.connect(close_add_dialog)
+	title_row.add_child(close)
+	box.add_child(title_row)
+
+	# --- Import ---
+	var imp := CollapsibleSection.add_to(box, "Import a part (STL, OBJ, 3MF)").content
+	_import_slot = _option_row(imp, "Body part", _slot_labels(), 0)
+	_import_type = _option_row(imp, "Type", ArmourSlots.FIT_LABELS, 0)
+	_import_side = _option_row(imp, "Plate faces", SIDE_LABELS, 0)
+	_import_units = _option_row(imp, "File units", ArmourMeshImporter.UNIT_LABELS, 0)
+	_import_up = _option_row(imp, "Up axis", ["Auto", "Z up (3D print)", "Y up"], 0)
+	_import_slot.item_selected.connect(func(_i: int) -> void: _apply_slot_defaults())
+	_import_type.item_selected.connect(func(i: int) -> void: _import_side.disabled = i != 0)
+	_apply_slot_defaults()
+	_import_fit = CheckBox.new()
+	_import_fit.text = "Auto-fit on import"
+	_import_fit.button_pressed = true
+	imp.add_child(_import_fit)
+	var import_btn := Button.new()
+	import_btn.text = "Choose armour files..."
+	import_btn.theme_type_variation = "AccentButton"
+	import_btn.pressed.connect(func() -> void: _file_dialog.popup_centered_ratio(0.7))
+	imp.add_child(import_btn)
+	_dialog_status = Label.new()
+	_dialog_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	imp.add_child(_dialog_status)
+
 	# --- Report ---
-	_section(box, "Scale report")
+	var rep := CollapsibleSection.add_to(box, "Scale report").content
+	var rep_scroll := ScrollContainer.new()
+	rep_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	rep_scroll.custom_minimum_size.y = 150
+	rep.add_child(rep_scroll)
 	_report = Label.new()
 	_report.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_report.add_theme_font_size_override("font_size", 13)
-	box.add_child(_report)
+	_report.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_report.theme_type_variation = "HintLabel"
+	rep_scroll.add_child(_report)
 	var rep_buttons := HBoxContainer.new()
 	var copy := Button.new()
 	copy.text = "Copy as CSV"
 	copy.pressed.connect(func() -> void:
 		DisplayServer.clipboard_set(layer.report_csv())
-		_status.text = "Report copied to the clipboard.")
+		_dialog_status.text = "Report copied to the clipboard.")
 	rep_buttons.add_child(copy)
 	var save := Button.new()
 	save.text = "Save CSV..."
 	save.pressed.connect(_on_save_csv)
 	rep_buttons.add_child(save)
-	box.add_child(rep_buttons)
+	rep.add_child(rep_buttons)
+
+
+## Opens the Add Armour dialog, or closes it if it is already open.
+func open_add_dialog() -> void:
+	if _dialog.visible:
+		close_add_dialog()
+		return
+	_dialog_status.text = ""
+	_update_report()
+	_dialog.visible = true
+
+
+func close_add_dialog() -> void:
+	_dialog.visible = false
+
+
+func is_add_dialog_open() -> bool:
+	return _dialog.visible
+
+
+func _input(event: InputEvent) -> void:
+	if _dialog and _dialog.visible and event.is_action_pressed("ui_cancel"):
+		close_add_dialog()
+		get_viewport().set_input_as_handled()
 
 
 # --- Import -----------------------------------------------------------------
@@ -241,7 +336,11 @@ func _on_files_selected(paths: PackedStringArray) -> void:
 			errors.append("%s: %s" % [path.get_file(), result])
 		else:
 			last = result
-	_status.text = "\n".join(errors) if errors.size() > 0 else "Imported %d part(s)." % paths.size()
+	if errors.size() > 0:
+		_dialog_status.text = "\n".join(errors)
+	else:
+		_status.text = "Imported %d part(s)." % paths.size()
+		close_add_dialog()
 	if last:
 		_select(last)
 
@@ -250,21 +349,174 @@ func _on_files_selected(paths: PackedStringArray) -> void:
 
 func _rebuild_list() -> void:
 	var pieces := layer.pieces()
-	_list.clear()
+	for c in _rows_box.get_children():
+		_rows_box.remove_child(c)
+		c.queue_free()
+	_rows.clear()
 	for p in pieces:
-		_list.add_item("%s  ->  %s" % [p.display_name(), layer.slots[p.slot_id].label])
+		_add_row(p)
+	_empty_label.visible = pieces.is_empty()
 	if _selected and not is_instance_valid(_selected):
 		_selected = null
 	if _selected == null or not _selected in pieces:
 		_selected = pieces[-1] if pieces.size() > 0 else null
-	if _selected:
-		_list.select(pieces.find(_selected))
-	_detail.visible = _selected != null
+	_detail_section.visible = _selected != null
 	for p in pieces:
 		p.set_selected(p == _selected)
+	_refresh_rows()
 	selection_changed.emit(_selected)
 	_sync_detail()
 	_update_report()
+
+
+## One row in the pieces list: eye toggle, then name and scale over the body
+## part in a smaller font.
+func _add_row(p: ArmourPiece) -> void:
+	var row := PanelContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_STOP
+	var pad := StyleBoxEmpty.new()
+	pad.content_margin_left = 6
+	pad.content_margin_right = 8
+	pad.content_margin_top = 4
+	pad.content_margin_bottom = 4
+	row.add_theme_stylebox_override("panel", pad)
+	row.draw.connect(_draw_row_back.bind(row, p))
+	row.mouse_entered.connect(row.queue_redraw)
+	row.mouse_exited.connect(row.queue_redraw)
+	row.gui_input.connect(_on_row_input.bind(p))
+	_rows_box.add_child(row)
+
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 8)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(h)
+	var eye := Control.new()
+	eye.custom_minimum_size = Vector2(24, 24)
+	eye.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	eye.mouse_filter = Control.MOUSE_FILTER_STOP
+	eye.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	eye.tooltip_text = "Show or hide this piece"
+	eye.draw.connect(_draw_eye.bind(eye, p))
+	eye.gui_input.connect(func(e: InputEvent) -> void:
+		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and e.pressed:
+			set_piece_visible(p, not p.visible)
+			eye.accept_event())
+	h.add_child(eye)
+
+	var text := VBoxContainer.new()
+	text.add_theme_constant_override("separation", 0)
+	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(text)
+	var top := HBoxContainer.new()
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	text.add_child(top)
+	var name_l := Label.new()
+	name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_l.clip_text = true
+	name_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	top.add_child(name_l)
+	var scale_l := Label.new()
+	top.add_child(scale_l)
+	var slot_l := Label.new()
+	slot_l.theme_type_variation = "HintLabel"
+	text.add_child(slot_l)
+	_rows[p] = {"row": row, "name": name_l, "scale": scale_l, "slot": slot_l, "eye": eye}
+	_update_row(p)
+
+
+func _update_row(p: ArmourPiece) -> void:
+	if not _rows.has(p):
+		return
+	var r: Dictionary = _rows[p]
+	r.name.text = p.display_name()
+	r.name.tooltip_text = p.source_path
+	r.scale.text = scale_text(p)
+	r.slot.text = layer.slots[p.slot_id].label
+	r.row.modulate.a = 1.0 if p.visible else 0.55
+	r.row.queue_redraw()
+	r.eye.queue_redraw()
+
+
+func _refresh_rows() -> void:
+	for p in _rows:
+		_update_row(p)
+
+
+## The piece's scale as shown in the list: one number when it is scaled the
+## same on every axis, otherwise X / Y / Z in the file's axes.
+static func scale_text(p: ArmourPiece) -> String:
+	var fs := p.file_scale() * 100.0
+	if is_equal_approx(fs.x, fs.y) and is_equal_approx(fs.y, fs.z):
+		return "%.1f%%" % fs.x
+	return "%.0f / %.0f / %.0f%%" % [fs.x, fs.y, fs.z]
+
+
+func set_piece_visible(p: ArmourPiece, on: bool) -> void:
+	p.visible = on
+	_update_row(p)
+
+
+## Selected and hover backgrounds come from the theme's list styles.
+func _draw_row_back(row: PanelContainer, p: ArmourPiece) -> void:
+	var sb: StyleBox
+	if p == _selected:
+		sb = row.get_theme_stylebox("selected", "ItemList")
+	elif Rect2(Vector2.ZERO, row.size).has_point(row.get_local_mouse_position()):
+		sb = row.get_theme_stylebox("hovered", "ItemList")
+	if sb:
+		row.draw_style_box(sb, Rect2(Vector2.ZERO, row.size))
+
+
+## An eye in the text colour; dimmed and struck through when hidden.
+func _draw_eye(eye: Control, p: ArmourPiece) -> void:
+	var c := eye.get_theme_color("font_color", "Label")
+	if not p.visible:
+		c.a *= 0.5
+	var mid := eye.size * 0.5
+	var w := 9.0
+	var h := 5.5
+	var pts := PackedVector2Array()
+	for i in 17:
+		var x := -w + 2.0 * w * i / 16.0
+		pts.append(mid + Vector2(x, -h * (1.0 - (x / w) * (x / w))))
+	for i in range(15, 0, -1):
+		var x := -w + 2.0 * w * i / 16.0
+		pts.append(mid + Vector2(x, h * (1.0 - (x / w) * (x / w))))
+	pts.append(pts[0])
+	eye.draw_polyline(pts, c, 1.5, true)
+	eye.draw_circle(mid, 2.6, c)
+	if not p.visible:
+		eye.draw_line(mid + Vector2(-8, 7), mid + Vector2(8, -7), c, 1.8, true)
+
+
+func _on_row_input(event: InputEvent, p: ArmourPiece) -> void:
+	if not (event is InputEventMouseButton and event.pressed):
+		return
+	if event.button_index == MOUSE_BUTTON_LEFT:
+		_select(p)
+	elif event.button_index == MOUSE_BUTTON_RIGHT:
+		_select(p)
+		_menu_piece = p
+		var pos := get_viewport().get_mouse_position()
+		if not get_viewport().gui_embed_subwindows:
+			pos += Vector2(get_window().position)
+		_menu.popup(Rect2i(Vector2i(pos), Vector2i.ZERO))
+	else:
+		return
+	accept_event()
+
+
+func _on_menu_id(id: int) -> void:
+	if id == MENU_DELETE and is_instance_valid(_menu_piece):
+		delete_piece(_menu_piece)
+	_menu_piece = null
+
+
+func delete_piece(p: ArmourPiece) -> void:
+	if p == _selected:
+		_selected = null
+	layer.remove_piece(p)
 
 
 func select(p: ArmourPiece) -> void:
@@ -272,8 +524,15 @@ func select(p: ArmourPiece) -> void:
 
 
 func _select(p: ArmourPiece) -> void:
+	if p == _selected:
+		return
 	_selected = p
-	_rebuild_list()
+	_detail_section.visible = _selected != null
+	for piece in layer.pieces():
+		piece.set_selected(piece == _selected)
+	_refresh_rows()
+	selection_changed.emit(_selected)
+	_sync_detail()
 
 
 func _sync_detail() -> void:
@@ -299,6 +558,7 @@ func _sync_detail() -> void:
 
 
 func _on_piece_updated(p: ArmourPiece) -> void:
+	_update_row(p)
 	if p == _selected:
 		_sync_detail()
 	_update_report()
@@ -353,9 +613,7 @@ func _on_mirror() -> void:
 
 func _on_remove() -> void:
 	if _selected:
-		var p := _selected
-		_selected = null
-		layer.remove_piece(p)
+		delete_piece(_selected)
 
 
 func _on_focus() -> void:
@@ -383,9 +641,9 @@ func _on_save_csv() -> void:
 		var f := FileAccess.open(path, FileAccess.WRITE)
 		if f:
 			f.store_string(layer.report_csv())
-			_status.text = "Saved %s" % path.get_file()
+			_dialog_status.text = "Saved %s" % path.get_file()
 		else:
-			_status.text = "Could not save the report.")
+			_dialog_status.text = "Could not save the report.")
 	_save_dialog.popup_centered_ratio(0.7)
 
 
@@ -444,14 +702,6 @@ func _update_report() -> void:
 
 # --- Widgets ----------------------------------------------------------------
 
-func _section(box: VBoxContainer, text: String) -> void:
-	box.add_child(HSeparator.new())
-	var l := Label.new()
-	l.text = text
-	l.theme_type_variation = "SectionHeader"
-	box.add_child(l)
-
-
 func _small_label(text: String) -> Label:
 	var l := Label.new()
 	l.text = text
@@ -474,6 +724,7 @@ func _row(box: VBoxContainer, label: String, control: Control) -> void:
 func _option_row(box: VBoxContainer, label: String, items: Array, selected: int) -> OptionButton:
 	var opt := OptionButton.new()
 	opt.clip_text = true
+	opt.fit_to_longest_item = false  # long body part names would widen the panel
 	for it in items:
 		opt.add_item(it)
 	opt.select(selected)

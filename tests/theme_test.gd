@@ -35,7 +35,8 @@ func _initialize() -> void:
 	_check(main.has_node("UI/TopBar"), "top bar is added")
 	var bar_buttons := 0
 	for n in main.get_node("UI/TopBar").find_children("*", "Button", true, false):
-		bar_buttons += 1
+		if n.toggle_mode:
+			bar_buttons += 1
 	_check(bar_buttons == UiThemes.ids().size(), "top bar has one button per theme")
 
 	for id in UiThemes.ids():

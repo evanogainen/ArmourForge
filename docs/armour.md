@@ -1,10 +1,19 @@
 # Armour import and fitting
 
-The **Armour** panel on the right loads armour parts from STL, OBJ or 3MF
-files, puts them on a body part, fits them with an air gap and reports how
-much each file needs to be scaled to fit the character.
+ArmourForge loads armour parts from STL, OBJ or 3MF files, puts them on a
+body part, fits them with an air gap and reports how much each file needs to
+be scaled to fit the character.
+
+The **Armour** panel on the right is built around the **Pieces** list. Each
+row shows the part's name and current scale, with its body part in smaller
+text underneath. The eye at the start of a row shows or hides that part, and
+right-clicking a row offers **Delete**. Every section on both side panels
+folds away when you click its header.
 
 ## Importing
+
+Press **Add Armour** in the top bar. The dialog has the import settings and
+the scale report; Esc, **Close** or a click outside it closes it.
 
 1. Pick the **Body part**: helmet, gorget, the torso sections (cuirass all
    round, chest plate, back plate, abdomen, lower back, hips/faulds), and left
@@ -21,7 +30,8 @@ much each file needs to be scaled to fit the character.
    it. **Up axis**: Auto means Z up for STL and 3MF (the 3D printing
    convention) and Y up for OBJ. Models are expected to face front the way
    Blender and most CAD tools do (−Y in a Z-up file).
-4. Press **Import armour file...** (you can pick several files at once).
+4. Press **Choose armour files...** (you can pick several at once). The
+   dialog closes when they import, and the last one is selected.
 
 With **Auto-fit on import** on, the part is fitted straight away. With it
 off, it snaps onto the body part at the file's real size.
@@ -40,7 +50,7 @@ view you can then:
 
 Left-drags that start away from the armour still orbit the camera.
 
-The panel has the same controls as numbers:
+The **Selected piece** section has the same controls as numbers:
 
 - **Position** in mm. X is across, Y runs along the body part (up the limb,
   or up for the head and torso), Z is forward.
@@ -85,7 +95,7 @@ good enough for a few millimetres of clearance.
 
 ## Scale report
 
-The **Scale report** lists every part with its scale (one percentage if
+The **Scale report**, in the Add Armour dialog, lists every part with its scale (one percentage if
 it's even, otherwise X / Y / Z in the file's axes) and its closest gap. **Copy
 as CSV** and **Save CSV...** give a table with the scale per axis, the scaled
 size in mm and the closest and average gaps.

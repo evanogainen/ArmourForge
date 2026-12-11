@@ -1,6 +1,6 @@
 extends SceneTree
 ## Renders the creator wearing the sample armour:
-## godot --rendering-driver opengl3 -s res://tests/armour_screenshot.gd -- out.png [side] [male] [theme=scifi|fantasy]
+## godot --rendering-driver opengl3 -s res://tests/armour_screenshot.gd -- out.png [side] [male] [theme=scifi|fantasy] [dialog]
 const Samples := preload("res://tools/make_sample_armour.gd")
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -31,6 +31,8 @@ func _initialize() -> void:
 	if "side" in args:
 		cam.set("_yaw", 1.0)
 		cam.call("_update")
+	if "dialog" in args:
+		main.get_node("UI/ArmourUI").open_add_dialog()
 	for i in 10:
 		await process_frame
 	root.get_texture().get_image().save_png(args[0])

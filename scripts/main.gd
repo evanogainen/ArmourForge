@@ -58,6 +58,7 @@ func _setup_themes() -> void:
 	bar.name = "TopBar"
 	$UI.add_child(bar)
 	bar.setup(themes)
+	bar.add_action("Add Armour", $UI/ArmourUI.open_add_dialog)
 	themes.setup(self)
 	for panel in [ui, $UI/ArmourUI, frame]:
 		panel.offset_top = bar_script.HEIGHT

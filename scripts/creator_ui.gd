@@ -100,21 +100,10 @@ func _build() -> void:
 	view.add_child(views)
 
 
-## Adds a header and a themed box for a group of controls; returns the box's
+## Adds a collapsible section (header plus themed box) and returns its
 ## content for the rows to go into.
 func _section(box: VBoxContainer, text: String) -> VBoxContainer:
-	var l := Label.new()
-	l.text = text
-	l.theme_type_variation = "SectionHeader"
-	box.add_child(l)
-	var panel := PanelContainer.new()
-	panel.theme_type_variation = "SectionPanel"
-	panel.add_to_group(ThemeManager.SECTION_GROUP)
-	box.add_child(panel)
-	var content := VBoxContainer.new()
-	content.add_theme_constant_override("separation", 6)
-	panel.add_child(content)
-	return content
+	return CollapsibleSection.add_to(box, text).content
 
 
 func _row(box: VBoxContainer, label: String, control: Control) -> void:

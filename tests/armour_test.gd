@@ -32,6 +32,7 @@ func _initialize() -> void:
 		return
 	await _check_fitting(dir, ch, layer)
 	await _check_gizmo(main, layer)
+	await _check_panel(main, layer)
 	print("\n%d failure(s)" % _failures)
 	quit(1 if _failures > 0 else 0)
 
@@ -232,3 +233,52 @@ func _check_gizmo(main: Node3D, layer: ArmourLayer) -> void:
 	_drag(gizmo, o, o + Vector2(60, 0))
 	_check(chest.scale_factors.x > s0.x * 1.1, "dragging the white box scales the plate up")
 	_check(chest.clearance.has("min"), "gap readout updates after a gizmo drag")
+
+
+## The right-hand panel: one row per piece, visibility toggles, delete, the
+## Add Armour dialog and folding sections.
+func _check_panel(main: Node3D, layer: ArmourLayer) -> void:
+	var ui = main.get_node("UI/ArmourUI")
+	var pieces := layer.pieces()
+	_check(ui._rows.size() == pieces.size(), "pieces list has a row per piece")
+	var p: ArmourPiece = pieces[0]
+	var r: Dictionary = ui._rows[p]
+	_check(r.name.text == p.display_name() and r.slot.text == layer.slots[p.slot_id].label,
+			"row shows the piece name and its body part")
+	_check(r.scale.text.ends_with("%"), "row shows the scale (%s)" % r.scale.text)
+	ui.set_piece_visible(p, false)
+	_check(not p.visible, "eye toggle hides the piece")
+	var gizmo: ArmourGizmo = main.get_node("ArmourGizmo")
+	ui.select(p)
+	gizmo._process(0.0)
+	_check(not gizmo.visible, "no handles on a hidden piece")
+	ui.set_piece_visible(p, true)
+	_check(p.visible, "eye toggle shows it again")
+
+	var n := pieces.size()
+	ui._menu_piece = p
+	ui._on_menu_id(ui.MENU_DELETE)
+	await process_frame
+	_check(layer.pieces().size() == n - 1 and not is_instance_valid(p), "right-click Delete removes the piece")
+	_check(ui._rows.size() == n - 1, "deleted piece leaves the list")
+
+	_check(not ui.is_add_dialog_open(), "Add Armour dialog starts closed")
+	var bar := main.get_node("UI/TopBar")
+	var add: Button
+	for b in bar.find_children("*", "Button", true, false):
+		if b.text == "Add Armour":
+			add = b
+	_check(add != null, "top bar has an Add Armour button")
+	if add:
+		add.pressed.emit()
+	_check(ui.is_add_dialog_open(), "Add Armour opens the dialog")
+	_check(ui._report.text.count("\n") == layer.pieces().size() - 1, "dialog shows the scale report")
+	ui.close_add_dialog()
+
+	var sections := main.find_children("*", "CollapsibleSection", true, false)
+	_check(sections.size() >= 9, "panels use collapsible sections (%d)" % sections.size())
+	var s: CollapsibleSection = sections[0]
+	s.collapsed = true
+	_check(not s.panel.visible, "a section folds away")
+	s.collapsed = false
+	_check(s.panel.visible, "and opens again")

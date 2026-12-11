@@ -105,6 +105,9 @@ func _process(_delta: float) -> void:
 		piece = null
 		visible = false
 		return
+	if not piece.visible:  # hidden from the pieces list: no handles
+		visible = false
+		return
 	visible = true
 	global_transform = Transform3D(piece.frame.basis.orthonormalized(), piece.global_position)
 	var size := camera.global_position.distance_to(global_position) * SCREEN_SIZE
@@ -153,6 +156,8 @@ func pick_piece(pos: Vector2) -> ArmourPiece:
 	var best: ArmourPiece = null
 	var best_d := INF
 	for p in layer.pieces():
+		if not p.visible:
+			continue
 		var inv := p.global_transform.affine_inverse()
 		var lf := inv * from
 		var ld := (inv.basis * dir)

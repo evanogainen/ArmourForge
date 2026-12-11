@@ -1,9 +1,11 @@
 extends PanelContainer
-## The bar along the top: app name on the left, theme switch on the right.
+## The bar along the top: app name and action buttons on the left, theme
+## switch on the right.
 
 const HEIGHT := 48
 
 var _buttons := {}
+var _actions: HBoxContainer
 
 
 func setup(themes: ThemeManager) -> void:
@@ -20,6 +22,9 @@ func setup(themes: ThemeManager) -> void:
 	title.theme_type_variation = "PanelTitle"
 	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	row.add_child(title)
+	_actions = HBoxContainer.new()
+	_actions.add_theme_constant_override("separation", 6)
+	row.add_child(_actions)
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -45,6 +50,24 @@ func setup(themes: ThemeManager) -> void:
 	themes.theme_changed.connect(_on_theme_changed)
 	if themes.current:
 		_on_theme_changed(themes.current)
+
+
+## Adds a highlighted button after the app name, such as "Add Armour".
+func add_action(text: String, on_pressed: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.theme_type_variation = "AccentButton"
+	b.focus_mode = Control.FOCUS_NONE
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	b.pressed.connect(on_pressed)
+	if _actions.get_child_count() == 0:
+		# Some room between the app name and the first action.
+		var pad := Control.new()
+		pad.custom_minimum_size.x = 18
+		pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_actions.add_child(pad)
+	_actions.add_child(b)
+	return b
 
 
 func _on_theme_changed(spec: UiThemeSpec) -> void:
