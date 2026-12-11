@@ -5,6 +5,35 @@ Blender 4.2 or later and the MPFB extension
 (https://extensions.blender.org/add-ons/mpfb/), plus MPFB's CC0 system asset
 pack.
 
+## Automated: `tools/blender/export_bodies.py`
+
+Sections 1 to 3 below are done by one script. Run it from the repository
+root:
+
+```
+blender -b --python tools/blender/export_bodies.py -- [female] [male] [--preview DIR]
+```
+
+It uses MPFB's own Python services (HumanService, TargetService,
+ExportService), so it needs the MPFB extension and the system asset pack
+installed in the Blender profile it runs with. It reports any target in
+`BodySolver.CALIBRATION` that MPFB does not have.
+
+The MakeHuman CC0 system assets have **no underwear**, so the script cuts the
+underwear from the body surface itself (step 3 below is not done with MPFB
+clothes). The bra and briefs are slices of the body mesh, pushed 3 mm
+outwards, so they carry the same shape keys and skin weights and follow
+every measurement. The body skin they fully cover is then deleted, the way
+MPFB's delete groups do for clothes, so it cannot show through and the body
+is never exported without underwear.
+
+`--preview DIR` writes workbench renders (underwear in red) and a `.blend`
+of each body for checking. Asset licences are recorded in
+`assets/LICENSES.md`.
+
+The manual steps below describe what the script does, and are the way to do
+it by hand in the MPFB panel.
+
 ## 1. Make the base bodies
 
 For each sex, in Blender with MPFB:
