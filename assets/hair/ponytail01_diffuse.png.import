@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://dlifl2davrjs8"
 path.s3tc="res://.godot/imported/ponytail01_diffuse.png-4b9e36e751fd752fc96a22f9a429eebe.s3tc.ctex"
+path.etc2="res://.godot/imported/ponytail01_diffuse.png-4b9e36e751fd752fc96a22f9a429eebe.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/hair/ponytail01_diffuse.png"
-dest_files=["res://.godot/imported/ponytail01_diffuse.png-4b9e36e751fd752fc96a22f9a429eebe.s3tc.ctex"]
+dest_files=["res://.godot/imported/ponytail01_diffuse.png-4b9e36e751fd752fc96a22f9a429eebe.s3tc.ctex", "res://.godot/imported/ponytail01_diffuse.png-4b9e36e751fd752fc96a22f9a429eebe.etc2.ctex"]
 
 [params]
 

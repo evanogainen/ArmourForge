@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://byuxewodkdxgo"
 path.s3tc="res://.godot/imported/bob02_diffuse.png-023f4c366922e3bd6fde86a1f346bd5f.s3tc.ctex"
+path.etc2="res://.godot/imported/bob02_diffuse.png-023f4c366922e3bd6fde86a1f346bd5f.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/hair/bob02_diffuse.png"
-dest_files=["res://.godot/imported/bob02_diffuse.png-023f4c366922e3bd6fde86a1f346bd5f.s3tc.ctex"]
+dest_files=["res://.godot/imported/bob02_diffuse.png-023f4c366922e3bd6fde86a1f346bd5f.s3tc.ctex", "res://.godot/imported/bob02_diffuse.png-023f4c366922e3bd6fde86a1f346bd5f.etc2.ctex"]
 
 [params]
 

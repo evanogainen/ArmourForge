@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1d2a33"/>
+      <stop offset="1" stop-color="#0b1116"/>
+    </linearGradient>
+    <linearGradient id="steel" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f2f5f7"/>
+      <stop offset="0.45" stop-color="#b8c3cb"/>
+      <stop offset="1" stop-color="#6b7882"/>
+    </linearGradient>
+    <linearGradient id="trim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f3c66b"/>
+      <stop offset="1" stop-color="#b07a2a"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="48" fill="url(#bg)"/>
+  <rect x="8" y="8" width="240" height="240" rx="48" fill="none" stroke="#3fd6c6" stroke-opacity="0.55" stroke-width="4"/>
+  <!-- helm -->
+  <path d="M128 36 C 82 36 60 66 60 108 L 60 176 C 60 196 76 210 96 214 L 128 222 L 160 214 C 180 210 196 196 196 176 L 196 108 C 196 66 174 36 128 36 Z"
+        fill="url(#steel)" stroke="#2b343b" stroke-width="5" stroke-linejoin="round"/>
+  <!-- crest ridge -->
+  <path d="M128 38 L 128 112" stroke="url(#trim)" stroke-width="10" stroke-linecap="round"/>
+  <!-- T visor -->
+  <path d="M78 116 L 178 116 L 178 132 L 138 132 L 138 186 L 118 186 L 118 132 L 78 132 Z"
+        fill="#10171c" stroke="#2b343b" stroke-width="3" stroke-linejoin="round"/>
+  <!-- breaths -->
+  <g fill="#10171c">
+    <circle cx="94" cy="166" r="4.5"/><circle cx="94" cy="182" r="4.5"/><circle cx="104" cy="174" r="4.5"/>
+    <circle cx="162" cy="166" r="4.5"/><circle cx="162" cy="182" r="4.5"/><circle cx="152" cy="174" r="4.5"/>
+  </g>
+  <!-- brow band -->
+  <path d="M64 100 C 90 92 166 92 192 100" fill="none" stroke="url(#trim)" stroke-width="7" stroke-linecap="round"/>
+</svg>

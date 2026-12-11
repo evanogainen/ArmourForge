@@ -232,6 +232,9 @@ func _build() -> void:
 	_file_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILES
 	_file_dialog.filters = PackedStringArray(["*.stl, *.obj, *.3mf ; Armour models"])
 	_file_dialog.use_native_dialog = true
+	var samples := bundled_samples_dir()
+	if samples != "":
+		_file_dialog.current_dir = samples
 	_file_dialog.files_selected.connect(_on_files_selected)
 	add_child(_file_dialog)
 	_save_dialog = FileDialog.new()
@@ -239,6 +242,21 @@ func _build() -> void:
 	_save_dialog.file_mode = FileDialog.FILE_MODE_SAVE_FILE
 	_save_dialog.use_native_dialog = true
 	add_child(_save_dialog)
+
+
+## In an exported build, the sample armour folder shipped next to the app
+## (samples/armour beside the .exe or Linux binary, or beside the .app on
+## macOS), or "" when running from the editor or when it isn't there.
+static func bundled_samples_dir() -> String:
+	if not OS.has_feature("template"):
+		return ""
+	var dir := OS.get_executable_path().get_base_dir()
+	# macOS: ArmourForge.app/Contents/MacOS/ArmourForge
+	for base in [dir, dir.path_join("../../..").simplify_path()]:
+		var p: String = base.path_join("samples/armour")
+		if DirAccess.dir_exists_absolute(p):
+			return p
+	return ""
 
 
 # --- Dialogs ------------------------------------------------------------------
