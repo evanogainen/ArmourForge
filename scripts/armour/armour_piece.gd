@@ -28,6 +28,11 @@ var slot_id := ""
 var fit_type: ArmourSlots.FitType = ArmourSlots.FitType.ENCASING
 var side := "front"
 
+## Limits for scale_factors on every axis (10% to 99999%), shared by the
+## scale boxes and slider, the 3D scale handle and auto-fit.
+const MIN_SCALE := 0.1
+const MAX_SCALE := 999.99
+
 var scale_factors := Vector3.ONE
 var offset := Vector3.ZERO        # metres, slot frame
 var rotation_deg := Vector3.ZERO  # slot frame

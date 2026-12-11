@@ -57,6 +57,7 @@ var _sel_up: OptionButton
 var _pos: Array[SpinBox] = []
 var _rot: Array[SpinBox] = []
 var _scale_uniform: SpinBox
+var _scale_slider: HSlider   # logarithmic, same value as _scale_uniform
 var _scale_axes: Array[SpinBox] = []
 var _fit_info: Label
 var _report: Label
@@ -154,11 +155,28 @@ func _build() -> void:
 	_pos = _vector_row(_detail, -500.0, 500.0, 1.0, "mm", _on_position_changed)
 	_detail.add_child(_small_label("Rotation (degrees)"))
 	_rot = _vector_row(_detail, -180.0, 180.0, 1.0, "°", _on_rotation_changed)
-	_scale_uniform = _spin(10.0, 400.0, 0.1, "%")
+	var lo := ArmourPiece.MIN_SCALE * 100.0
+	var hi := ArmourPiece.MAX_SCALE * 100.0
+	_scale_uniform = _spin(lo, hi, 0.1, "%")
+	_scale_uniform.tooltip_text = "Type any value from %.0f%% to %.0f%%" % [lo, hi]
 	_scale_uniform.value_changed.connect(_on_uniform_scale_changed)
 	_row(_detail, "Scale", _scale_uniform)
+	# Logarithmic, so 10-400% keeps most of its travel and the far end still
+	# reaches 99999%.
+	_scale_slider = HSlider.new()
+	_scale_slider.min_value = lo
+	_scale_slider.max_value = hi
+	_scale_slider.step = 0.1
+	_scale_slider.exp_edit = true
+	_scale_slider.value = 100.0
+	_scale_slider.tooltip_text = "Drag to scale (logarithmic, %.0f%% to %.0f%%)" % [lo, hi]
+	_scale_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_scale_slider.value_changed.connect(_on_scale_slider_changed)
+	_detail.add_child(_scale_slider)
 	_detail.add_child(_small_label("Scale per file axis X / Y / Z (%)"))
-	_scale_axes = _vector_row(_detail, 10.0, 400.0, 0.1, "%", _on_axis_scale_changed)
+	_scale_axes = _vector_row(_detail, lo, hi, 0.1, "%", _on_axis_scale_changed)
+	for sb in _scale_axes:
+		sb.suffix = ""  # the label says %, and 99999.0 only fits without it
 
 	var realign := Button.new()
 	realign.text = "Realign..."
@@ -691,6 +709,7 @@ func _sync_detail() -> void:
 	for i in 3:
 		_scale_axes[i].value = fs[i] * 100.0
 	_scale_uniform.value = (fs.x + fs.y + fs.z) / 3.0 * 100.0
+	_scale_slider.value = _scale_uniform.value
 	_updating = false
 	_update_fit_info()
 
@@ -714,7 +733,16 @@ func _on_rotation_changed(_v: float) -> void:
 		layer.placement_edited(_selected)
 
 
+func _on_scale_slider_changed(v: float) -> void:
+	if not _updating:
+		_scale_uniform.value = v  # applies it through _on_uniform_scale_changed
+
+
 func _on_uniform_scale_changed(v: float) -> void:
+	if not _updating:
+		_updating = true
+		_scale_slider.value = v
+		_updating = false
 	if _selected and not _updating:
 		var old := _selected.scale_factors
 		var avg := (old.x + old.y + old.z) / 3.0
@@ -757,7 +785,8 @@ func _on_remove() -> void:
 func _on_focus() -> void:
 	if _selected:
 		var y := _selected.global_position.y
-		focus_requested.emit(y, clampf(_selected.size_m.length() * 3.0, 0.9, 3.2))
+		var size := (_selected.size_m * _selected.scale_factors.abs()).length()
+		focus_requested.emit(y, maxf(size * 3.0, 0.9))  # the camera makes room for big pieces
 
 
 func _on_export_stl() -> void:
@@ -924,7 +953,15 @@ func _spin(lo: float, hi: float, step: float, suffix: String) -> SpinBox:
 	sb.suffix = suffix
 	sb.custom_arrow_step = step * 10.0 if suffix == "%" else step
 	sb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if suffix == "%":
+		sb.value_changed.connect(func(v: float) -> void: sb.custom_arrow_step = arrow_step_pct(v))
 	return sb
+
+
+## Arrow and wheel step for a percentage box: 1% below 1000%, then 10%, then
+## 100% from 10000%, so large scales don't take thousands of clicks.
+static func arrow_step_pct(v: float) -> float:
+	return maxf(1.0, pow(10.0, floorf(log(maxf(v, 1.0)) / log(10.0)) - 2.0))
 
 
 func _vector_row(box: VBoxContainer, lo: float, hi: float, step: float, suffix: String,

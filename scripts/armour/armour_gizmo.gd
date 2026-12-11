@@ -345,7 +345,11 @@ func _on_drag(pos: Vector2) -> void:
 		Drag.SCALE:
 			var d := pos - _press_pos
 			var k := exp((d.x - d.y) * 0.004)
-			piece.scale_factors = _start_scale * clampf(k, 0.1, 10.0)
+			# Keep every axis inside the scale limits (and never jump a piece
+			# that already sits outside them).
+			var k_lo := minf(1.0, ArmourPiece.MIN_SCALE / maxf(_start_scale[_start_scale.min_axis_index()], 1e-6))
+			var k_hi := maxf(1.0, ArmourPiece.MAX_SCALE / maxf(_start_scale[_start_scale.max_axis_index()], 1e-6))
+			piece.scale_factors = _start_scale * clampf(k, k_lo, k_hi)
 		Drag.ROTATE:
 			_rotate_to(pos)
 	layer.placement_edited(piece)

@@ -35,6 +35,7 @@ func _initialize() -> void:
 	await _check_realign(dir, main, layer)
 	await _check_panel(main, layer)
 	await _check_collision(main, layer)
+	await _check_large_scale(main, layer)
 	print("\n%d failure(s)" % _failures)
 	quit(1 if _failures > 0 else 0)
 
@@ -494,3 +495,81 @@ func _check_collision(main: Node3D, layer: ArmourLayer) -> void:
 	_check(layer._collision_key != key, "body grid rebuilt after measurements change")
 	_check(v.collision_state == S.COLLIDING, "a thicker forearm turns it red (cuts in %.1f mm)"
 			% (-v.body_distance * 1000.0))
+
+
+## Scales up to 99999%: the boxes, slider and handle reach it, auto-fit can
+## grow a tiny file, and collision, mirroring, the report and the camera cope.
+func _check_large_scale(main: Node3D, layer: ArmourLayer) -> void:
+	var ui = main.get_node("UI/ArmourUI")
+	var gizmo: ArmourGizmo = main.get_node("ArmourGizmo")
+	var cam: Camera3D = main.get_node("Camera3D")
+	for p in layer.pieces():
+		layer.remove_piece(p)
+	await process_frame
+	layer.set_gap_mm(3.0)
+	var dir := OS.get_user_data_dir().path_join("armour_test")
+	var v: ArmourPiece = layer.import_piece(dir + "/vambrace.stl", "forearm_l",
+			ArmourSlots.FitType.ENCASING, "outer")
+	await process_frame
+	ui.select(v)
+	var fitted := v.scale_factors
+
+	_check(ui._scale_uniform.max_value == 99999.0 and ui._scale_axes[1].max_value == 99999.0,
+			"scale boxes go up to 99999%")
+	_check(ui._scale_slider.exp_edit and ui._scale_slider.max_value == 99999.0,
+			"scale slider is logarithmic up to 99999%")
+	_check(ui._scale_slider.get_as_ratio() > 0.25 and ui._scale_slider.get_as_ratio() < 0.35,
+			"100%% sits near the low end of the slider (%.2f)" % ui._scale_slider.get_as_ratio())
+	ui._scale_uniform.value = 99999.0
+	await process_frame
+	_check(absf(v.file_scale().x - 999.99) < 0.01 and absf(v.file_scale().z - 999.99) < 0.01,
+			"typing 99999%% scales the piece to 99999%% (%s)" % v.file_scale())
+	_check(is_equal_approx(ui._scale_slider.value, 99999.0), "slider follows the typed value")
+	_check(ui._scale_uniform.custom_arrow_step == 100.0, "arrows step 100% at 99999%")
+	_check(ui.arrow_step_pct(150.0) == 1.0 and ui.arrow_step_pct(2500.0) == 10.0,
+			"arrows step 1% below 1000%, 10% above")
+	_check(ui.scale_text(v) == "99999.0%", "pieces list shows 99999.0%")
+	_check(layer.report()[0].scale_x > 99998.0 and ui._report.text.contains("99999.0%"),
+			"scale report shows 99999%")
+	_check(layer.report_csv().contains("99999"), "CSV has 99999%")
+	_check(v.collision_state == ArmourCollision.State.CLEAR and v.material_override != null,
+			"a huge piece around the body is checked without errors (clear)")
+
+	ui._scale_slider.value = 400.0
+	_check(absf(v.file_scale().y - 4.0) < 0.001 and is_equal_approx(ui._scale_uniform.value, 400.0),
+			"dragging the slider scales the piece")
+	ui._scale_axes[0].value = 50000.0
+	_check(absf(v.file_scale().x - 500.0) < 0.001 and absf(v.file_scale().y - 4.0) < 0.001,
+			"per-axis box takes 50000%")
+
+	# Handle: a long drag stops at 99999%.
+	v.scale_factors = Vector3.ONE * 900.0
+	layer.placement_edited(v)
+	ui._on_focus()
+	await process_frame
+	var size := (v.size_m * v.scale_factors).length()
+	_check(cam.distance >= size and cam.far > cam.distance + size and cam.max_distance >= cam.distance,
+			"Look at it backs the camera off far enough (%.0f m)" % cam.distance)
+	gizmo._process(0.0)
+	var o := cam.unproject_position(gizmo.global_position)
+	_drag(gizmo, o, o + Vector2(3000, 0))
+	_check(v.scale_factors.x <= ArmourPiece.MAX_SCALE + 1e-3 and v.scale_factors.x > 999.0,
+			"dragging the white box stops at 99999%% (%.2f)" % v.scale_factors.x)
+
+	var m := layer.mirror_piece(v)
+	_check(m != null and m.scale_factors.is_equal_approx(v.scale_factors), "mirror keeps a 99999% scale")
+	if m:
+		layer.remove_piece(m)
+
+	# Auto-fit grows a file a hundred times too small.
+	var tiny := PackedVector3Array()
+	for p in v.samples:
+		tiny.append(p * 0.01)
+	var f := layer._fitter(v.slot_id)
+	var big: Dictionary = f.fit_encasing(tiny, v.placement_basis(), false, layer._extent(v.slot_id))
+	print("     tiny file fits at %.0f%% (normal fit %.1f%%)" % [big.scale.x * 100.0, fitted.x * 100.0])
+	_check(big.ok and big.scale.x > 50.0, "auto-fit can scale a tiny piece past 500%")
+
+	ui._scale_uniform.value = 100.0
+	ui._on_focus()
+	_check(cam.max_distance == 6.0 and cam.distance < 6.0, "camera limits return to normal for a normal piece")

@@ -1,6 +1,6 @@
 extends SceneTree
 ## Renders the creator wearing the sample armour:
-## godot --rendering-driver opengl3 -s res://tests/armour_screenshot.gd -- out.png [side] [male] [theme=scifi|fantasy] [dialog] [report] [project]
+## godot --rendering-driver opengl3 -s res://tests/armour_screenshot.gd -- out.png [side] [male] [theme=scifi|fantasy] [dialog] [report] [project] [scale=<percent>]
 const Samples := preload("res://tools/make_sample_armour.gd")
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -36,11 +36,23 @@ func _initialize() -> void:
 		var path := dir.path_join("sample_knight.armourforge")
 		menu.save_to(path)
 		menu.open_from(path)
+	for arg in args:  # select the last piece and type a scale into its box
+		if arg.begins_with("scale="):
+			var ui = main.get_node("UI/ArmourUI")
+			ui.select(layer.pieces()[-1])
+			ui._scale_uniform.value = arg.trim_prefix("scale=").to_float()
 	if "dialog" in args:
 		main.get_node("UI/ArmourUI").open_add_dialog()
 	if "report" in args:
 		main.get_node("UI/ArmourUI").open_report_dialog()
 	for i in 10:
 		await process_frame
+	for arg in args:  # scroll the panel down to the scale boxes
+		if arg.begins_with("scale="):
+			var ui = main.get_node("UI/ArmourUI")
+			for sc in ui.find_children("*", "ScrollContainer", true, false):
+				sc.ensure_control_visible(ui._scale_axes[0])
+			for i in 3:
+				await process_frame
 	root.get_texture().get_image().save_png(args[0])
 	quit()
