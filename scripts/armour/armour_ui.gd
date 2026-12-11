@@ -459,6 +459,12 @@ func _add_row(p: ArmourPiece) -> void:
 	var top := HBoxContainer.new()
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	text.add_child(top)
+	var dot := Control.new()
+	dot.custom_minimum_size = Vector2(12, 12)
+	dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dot.draw.connect(_draw_state_dot.bind(dot, p))
+	top.add_child(dot)
 	var name_l := Label.new()
 	name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_l.clip_text = true
@@ -469,7 +475,8 @@ func _add_row(p: ArmourPiece) -> void:
 	var slot_l := Label.new()
 	slot_l.theme_type_variation = "HintLabel"
 	text.add_child(slot_l)
-	_rows[p] = {"row": row, "name": name_l, "scale": scale_l, "slot": slot_l, "eye": eye}
+	_rows[p] = {"row": row, "name": name_l, "scale": scale_l, "slot": slot_l, "eye": eye,
+			"dot": dot}
 	_update_row(p)
 
 
@@ -481,9 +488,36 @@ func _update_row(p: ArmourPiece) -> void:
 	r.name.tooltip_text = p.source_path
 	r.scale.text = scale_text(p)
 	r.slot.text = layer.slots[p.slot_id].label
+	var warning := collision_text(p, layer.gap_mm)
+	if warning != "":
+		r.slot.text += "  ·  " + warning
+	r.dot.visible = p.collision_state == ArmourCollision.State.COLLIDING \
+			or p.collision_state == ArmourCollision.State.NEAR
+	r.dot.tooltip_text = warning
 	r.row.modulate.a = 1.0 if p.visible else 0.55
 	r.row.queue_redraw()
 	r.eye.queue_redraw()
+	r.dot.queue_redraw()
+
+
+## Short warning for the pieces list and report; "" when the piece is clear.
+static func collision_text(p: ArmourPiece, gap_mm: float) -> String:
+	match p.collision_state:
+		ArmourCollision.State.COLLIDING:
+			return "cuts in %.1f mm" % (-p.body_distance * 1000.0)
+		ArmourCollision.State.NEAR:
+			return "%.1f mm, inside %s mm gap" % [maxf(p.body_distance * 1000.0, 0.0),
+					String.num(gap_mm, 1)]
+	return ""
+
+
+## Red or amber dot with a dark ring, so it reads on light and dark panels.
+func _draw_state_dot(dot: Control, p: ArmourPiece) -> void:
+	var c := ArmourPiece.COLLIDING_COLOUR if p.collision_state == ArmourCollision.State.COLLIDING \
+			else ArmourPiece.NEAR_COLOUR
+	var mid := dot.size * 0.5
+	dot.draw_circle(mid, 5.5, Color(0, 0, 0, 0.6))
+	dot.draw_circle(mid, 4.3, c)
 
 
 func _refresh_rows() -> void:
@@ -761,6 +795,15 @@ func _update_fit_info() -> void:
 			text += "\nWarning: cuts into the body by %.1f mm" % (-c.min * 1000.0)
 	else:
 		text += "\nNot over this body part. Try Snap to body."
+	match p.collision_state:
+		ArmourCollision.State.COLLIDING:
+			text += "\nRed: cuts into the body by %.1f mm" % (-p.body_distance * 1000.0)
+		ArmourCollision.State.NEAR:
+			text += "\nAmber: %.1f mm from the body, inside the %s mm air gap" % [
+					maxf(p.body_distance * 1000.0, 0.0), String.num(layer.gap_mm, 1)]
+		ArmourCollision.State.CLEAR:
+			if p.body_distance != INF:
+				text += "\nClosest to the body anywhere: %.1f mm" % (p.body_distance * 1000.0)
 	_fit_info.text = text
 
 
@@ -776,8 +819,18 @@ func _update_report() -> void:
 			scale_text = "%.1f%%" % r.scale_x
 		else:
 			scale_text = "X %.1f%% Y %.1f%% Z %.1f%%" % [r.scale_x, r.scale_y, r.scale_z]
-		var gap_text := "no overlap with body" if is_nan(r.min_gap_mm) else \
-				("gap %.1f mm" % r.min_gap_mm if not r.intersects else "INTERSECTS %.1f mm" % -r.min_gap_mm)
+		var gap_text: String
+		match r.fit_state:
+			"colliding":
+				gap_text = "COLLIDES, cuts in %.1f mm" % -r.closest_mm
+			"too close":
+				gap_text = "TOO CLOSE, %.1f mm (air gap %s mm)" % [maxf(r.closest_mm, 0.0),
+						String.num(layer.gap_mm, 1)]
+			"hidden":
+				gap_text = "hidden, not checked"
+			_:
+				gap_text = "clear of the body" if is_nan(r.closest_mm) \
+						else "clear, closest %.1f mm" % r.closest_mm
 		var line := "%s (%s): %s, %s" % [r.piece, r.slot, scale_text, gap_text]
 		if r.oriented:
 			line += ", realigned %.0f° / %.0f° / %.0f°" % [

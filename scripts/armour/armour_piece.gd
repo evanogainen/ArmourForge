@@ -36,6 +36,11 @@ var frame := Transform3D.IDENTITY
 
 ## Last measured gap: {min, mean, std, covered} in metres.
 var clearance := {}
+## Closest distance to the skin or underwear anywhere on the body (metres,
+## negative when it cuts in; INF when not near the body or not checked) and
+## the colour state from it, see ArmourCollision.
+var body_distance := INF
+var collision_state: ArmourCollision.State = ArmourCollision.State.NONE
 
 var triangles := PackedVector3Array()  # metres, Godot axes, centred on pivot
 var samples := PackedVector3Array()    # points on the surface for fitting
@@ -45,7 +50,7 @@ var _material := StandardMaterial3D.new()
 
 
 func _init() -> void:
-	_material.albedo_color = Color(0.72, 0.74, 0.78)
+	_material.albedo_color = METAL_COLOUR
 	_material.metallic = 0.85
 	_material.roughness = 0.35
 	_material.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -202,10 +207,46 @@ func file_size_mm() -> Vector3:
 	return ArmourMeshImporter.scale_in_file_axes(size_m * scale_factors, up_axis) * 1000.0
 
 
+const METAL_COLOUR := Color(0.72, 0.74, 0.78)
+const COLLIDING_COLOUR := Color(0.85, 0.02, 0.02)
+const NEAR_COLOUR := Color(1.0, 0.75, 0.0)
+
+var _selected := false
+
+
 func set_selected(on: bool) -> void:
-	_material.emission_enabled = on
-	_material.emission = Color(0.25, 0.45, 0.9)
-	_material.emission_energy_multiplier = 0.35
+	_selected = on
+	_update_look()
+
+
+func set_body_distance(d: float, state: ArmourCollision.State) -> void:
+	body_distance = d
+	if state != collision_state:
+		collision_state = state
+		_update_look()
+
+
+## Metal normally; red or amber (lit from inside a little, so the colour
+## reads under any theme's lights) when too close to the body. Selection adds
+## a blue glow on plain metal and a brighter glow on a warning colour.
+func _update_look() -> void:
+	var warn := collision_state == ArmourCollision.State.COLLIDING \
+			or collision_state == ArmourCollision.State.NEAR
+	var c := METAL_COLOUR
+	if collision_state == ArmourCollision.State.COLLIDING:
+		c = COLLIDING_COLOUR
+	elif collision_state == ArmourCollision.State.NEAR:
+		c = NEAR_COLOUR
+	_material.albedo_color = c
+	_material.metallic = 0.4 if warn else 0.85
+	_material.roughness = 0.45 if warn else 0.35
+	_material.emission_enabled = warn or _selected
+	if warn:
+		_material.emission = c
+		_material.emission_energy_multiplier = 0.55 if _selected else 0.3
+	else:
+		_material.emission = Color(0.25, 0.45, 0.9)
+		_material.emission_energy_multiplier = 0.35
 
 
 ## Writes the piece as a binary STL in mm, scaled by the fit, in the file's

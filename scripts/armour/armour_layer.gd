@@ -23,6 +23,10 @@ var _probe_body: Node
 var _regions := {}   # slot id -> region dictionary
 var _fitters := {}   # slot id -> ArmourFitter
 var _refresh_timer := Timer.new()
+var _collision := ArmourCollision.new()
+var _collision_key := ""
+var _full_check_timer := Timer.new()
+var _pending_full := {}  # pieces checked with fewer points while being moved
 
 
 func setup(c: Character) -> void:
@@ -33,6 +37,11 @@ func setup(c: Character) -> void:
 	add_child(_refresh_timer)
 	# Character connected first, so the body is already updated when these run.
 	c.measurements.measurements_changed.connect(_refresh_timer.start)
+	_full_check_timer.one_shot = true
+	_full_check_timer.wait_time = 0.15
+	_full_check_timer.timeout.connect(_finish_checks)
+	add_child(_full_check_timer)
+	child_entered_tree.connect(_on_child_entered)
 
 
 func pieces() -> Array[ArmourPiece]:
@@ -227,20 +236,85 @@ func auto_fit(piece: ArmourPiece) -> bool:
 	return res.ok
 
 
-func measure(piece: ArmourPiece) -> Dictionary:
+func measure(piece: ArmourPiece, quick := false) -> Dictionary:
 	if region(piece.slot_id).is_empty():
 		piece.clearance = {}
 	else:
 		piece.clearance = _fitter(piece.slot_id).clearance(piece.samples,
 				piece.placement_basis(), piece.scale_factors, piece.offset)
+	_check_collision(piece, quick)
 	piece_updated.emit(piece)
 	return piece.clearance
 
 
-## Call after changing a piece's offset, rotation or scale by hand.
+# --- Collision colours ------------------------------------------------------
+
+## Finds how close the piece comes to the skin or underwear anywhere on the
+## body and colours it: red when it cuts in, amber inside the air gap.
+## Hidden pieces are not checked.
+func _check_collision(piece: ArmourPiece, quick := false) -> void:
+	if not piece.visible or not _ensure_collision():
+		_pending_full.erase(piece)
+		piece.set_body_distance(INF, ArmourCollision.State.NONE)
+		return
+	var pts := piece.samples
+	if quick:
+		pts = ArmourCollision.subsample(pts, ArmourCollision.DRAG_SAMPLES)
+		_pending_full[piece] = true
+		_full_check_timer.start()
+	else:
+		_pending_full.erase(piece)
+	var d := _collision.closest(pts, piece.global_transform, gap_mm / 1000.0)
+	piece.set_body_distance(d, ArmourCollision.state_for(d, gap_mm / 1000.0))
+
+
+## Rebuilds the body grid when the body has changed shape, size or sex.
+func _ensure_collision() -> bool:
+	if not _ensure_probe():
+		return false
+	var key := _probe.surface_key()
+	if key != _collision_key:
+		_collision.build(_probe.world_vertices(), _probe.world_normals(),
+				_probe.world_indices())
+		_collision_key = key
+	return _collision.is_ready()
+
+
+func _finish_checks() -> void:
+	var todo := _pending_full.keys()
+	_pending_full.clear()
+	for p in todo:
+		if is_instance_valid(p) and p.get_parent() == self:
+			_check_collision(p)
+			piece_updated.emit(p)
+
+
+## Re-colours every piece against a new air gap (the distances stay).
+func _restate_all() -> void:
+	for p in pieces():
+		if p.collision_state != ArmourCollision.State.NONE:
+			p.set_body_distance(p.body_distance,
+					ArmourCollision.state_for(p.body_distance, gap_mm / 1000.0))
+			piece_updated.emit(p)
+
+
+func _on_child_entered(node: Node) -> void:
+	if node is ArmourPiece and not node.visibility_changed.is_connected(_on_piece_visibility):
+		node.visibility_changed.connect(_on_piece_visibility.bind(node))
+
+
+func _on_piece_visibility(piece: ArmourPiece) -> void:
+	if piece.get_parent() == self:
+		_check_collision(piece)
+		piece_updated.emit(piece)
+
+
+## Call after changing a piece's offset, rotation or scale by hand. The
+## collision check uses fewer points until the edits stop for a moment, so
+## dragging stays smooth.
 func placement_edited(piece: ArmourPiece) -> void:
 	piece.apply_placement()
-	measure(piece)
+	measure(piece, true)
 
 
 ## Re-reads the body (after measurements or sex change) and moves every
@@ -264,6 +338,7 @@ func refresh() -> void:
 
 func set_gap_mm(mm: float) -> void:
 	gap_mm = maxf(mm, 0.0)
+	_restate_all()
 
 
 static func _uniform(s: Vector3) -> float:
@@ -322,7 +397,15 @@ func restore_pieces(saved: Array) -> PackedStringArray:
 
 # --- Report -----------------------------------------------------------------
 
+const FIT_STATE_LABELS := {
+	ArmourCollision.State.CLEAR: "clear", ArmourCollision.State.NEAR: "too close",
+	ArmourCollision.State.COLLIDING: "colliding", ArmourCollision.State.NONE: "not checked",
+}
+
+
 ## One row per piece, scales as percentages in the file's own axes.
+## Min and mean gap are over the piece's own body part (as auto-fit sees
+## it); closest_mm and fit_state come from the whole-body collision check.
 func report() -> Array[Dictionary]:
 	var rows: Array[Dictionary] = []
 	for p in pieces():
@@ -340,7 +423,9 @@ func report() -> Array[Dictionary]:
 			"size_mm": p.file_size_mm(),
 			"min_gap_mm": gap_min * 1000.0 if gap_min != INF else NAN,
 			"mean_gap_mm": gap_mean * 1000.0 if gap_mean != INF else NAN,
-			"intersects": gap_min < 0.0,
+			"intersects": p.collision_state == ArmourCollision.State.COLLIDING,
+			"fit_state": FIT_STATE_LABELS[p.collision_state] if p.visible else "hidden",
+			"closest_mm": p.body_distance * 1000.0 if p.body_distance != INF else NAN,
 		})
 	return rows
 
@@ -348,11 +433,13 @@ func report() -> Array[Dictionary]:
 func report_csv() -> String:
 	var lines := PackedStringArray(["Piece,Slot,Type,Scale X %,Scale Y %,Scale Z %,"
 			+ "Width mm,Depth mm,Height mm,Min gap mm,Mean gap mm,Intersects,"
-			+ "Realigned,Orientation X deg,Orientation Y deg,Orientation Z deg"])
+			+ "Realigned,Orientation X deg,Orientation Y deg,Orientation Z deg,"
+			+ "Closest to body mm,Fit check"])
 	for r in report():
 		var o: Vector3 = r.orientation_deg
-		lines.append("\"%s\",\"%s\",%s,%.2f,%.2f,%.2f,%.1f,%.1f,%.1f,%.1f,%.1f,%s,%s,%.1f,%.1f,%.1f" % [
+		lines.append("\"%s\",\"%s\",%s,%.2f,%.2f,%.2f,%.1f,%.1f,%.1f,%.1f,%.1f,%s,%s,%.1f,%.1f,%.1f,%.1f,%s" % [
 			r.piece, r.slot, r.type, r.scale_x, r.scale_y, r.scale_z,
 			r.size_mm.x, r.size_mm.y, r.size_mm.z, r.min_gap_mm, r.mean_gap_mm,
-			"yes" if r.intersects else "no", "yes" if r.oriented else "no", o.x, o.y, o.z])
+			"yes" if r.intersects else "no", "yes" if r.oriented else "no", o.x, o.y, o.z,
+			r.closest_mm, r.fit_state])
 	return "\n".join(lines) + "\n"

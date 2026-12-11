@@ -19,6 +19,8 @@ var _parts: Array[Dictionary] = []
 var _dominant_bone := PackedStringArray()  # strongest bone per vertex, all parts
 var _cache_key := ""
 var _world := PackedVector3Array()
+var _world_normals := PackedVector3Array()
+var _world_indices := PackedInt32Array()
 
 
 ## Returns false if the body has no skinned mesh (for example the placeholder
@@ -41,7 +43,8 @@ func setup(body_root: Node) -> bool:
 			body = mi
 		var mesh := mi.mesh as ArrayMesh
 		var arrays := mesh.surface_get_arrays(0)
-		var part := {"mesh": mi, "base": arrays[Mesh.ARRAY_VERTEX], "shapes": []}
+		var part := {"mesh": mi, "base": arrays[Mesh.ARRAY_VERTEX], "shapes": [],
+				"indices": arrays[Mesh.ARRAY_INDEX]}
 		# Godot returns blend shapes as absolute positions (glTF imports use
 		# normalized mode), so the offset is shape - base.
 		for shape in mesh.surface_get_blend_shape_arrays(0):
@@ -77,6 +80,30 @@ func _dominant_bones(mi: MeshInstance3D, arrays: Array) -> PackedStringArray:
 
 ## Skin and underwear vertices in world space with the current shape keys.
 func world_vertices() -> PackedVector3Array:
+	_update_world()
+	return _world
+
+
+## Outward normals for world_vertices(), from the shaped mesh (vertices
+## split at UV seams share one normal).
+func world_normals() -> PackedVector3Array:
+	_update_world()
+	return _world_normals
+
+
+## Triangles of world_vertices() (three indices each, front faces clockwise).
+func world_indices() -> PackedInt32Array:
+	_update_world()
+	return _world_indices
+
+
+## Key that changes whenever world_vertices() would.
+func surface_key() -> String:
+	_update_world()
+	return _cache_key
+
+
+func _update_world() -> void:
 	var key := ""
 	for part in _parts:
 		var mi: MeshInstance3D = part.mesh
@@ -85,8 +112,10 @@ func world_vertices() -> PackedVector3Array:
 			w.append(mi.get_blend_shape_value(i))
 		key += "%s|%s|" % [w, mi.global_transform]
 	if key == _cache_key:
-		return _world
+		return
 	var out := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var indices := PackedInt32Array()
 	for part in _parts:
 		var mi: MeshInstance3D = part.mesh
 		var base: PackedVector3Array = part.base
@@ -101,10 +130,35 @@ func world_vertices() -> PackedVector3Array:
 		var xf := mi.global_transform
 		for i in verts.size():
 			verts[i] = xf * verts[i]
+		normals.append_array(_normals(verts, part.indices))
+		var base_index := out.size()
+		for idx in part.indices:
+			indices.append(idx + base_index)
 		out.append_array(verts)
 	_world = out
+	_world_normals = normals
+	_world_indices = indices
 	_cache_key = key
-	return out
+
+
+static func _normals(verts: PackedVector3Array, indices: PackedInt32Array) -> PackedVector3Array:
+	var n := PackedVector3Array()
+	n.resize(verts.size())
+	# Godot's front faces wind clockwise, so (c - a) x (b - a) points out.
+	for t in range(0, indices.size() - 2, 3):
+		var a := verts[indices[t]]
+		var fn := (verts[indices[t + 2]] - a).cross(verts[indices[t + 1]] - a)
+		n[indices[t]] += fn
+		n[indices[t + 1]] += fn
+		n[indices[t + 2]] += fn
+	# Weld copies of a vertex split at UV seams.
+	var by_pos := {}
+	for i in verts.size():
+		var k := verts[i].snappedf(1e-5)
+		by_pos[k] = by_pos.get(k, Vector3.ZERO) + n[i]
+	for i in verts.size():
+		n[i] = (by_pos[verts[i].snappedf(1e-5)] as Vector3).normalized()
+	return n
 
 
 func bone_position(bone: String) -> Vector3:

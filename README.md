@@ -45,6 +45,14 @@ To add a theme, copy `scripts/ui_theme/themes/scifi_theme.gd`, change its
 theme styles through `theme_type_variation` names such as `SectionHeader`,
 `HintLabel` and `AccentButton` (listed in `ui_theme_builder.gd`).
 
+## Collision colours
+
+Armour turns **red** where it cuts into the body and **amber** where it
+doesn't touch but sits closer than the chosen air gap; otherwise it looks
+like normal metal. It updates live as you move, turn or scale a piece, change
+the gap or change the body, and the pieces list and scale report show the
+same warning. See [docs/armour.md](docs/armour.md#collision-colours).
+
 ## Realigning armour
 
 Armour files are often modelled lying down or at an angle. Select a piece and

@@ -34,6 +34,7 @@ func _initialize() -> void:
 	await _check_gizmo(main, layer)
 	await _check_realign(dir, main, layer)
 	await _check_panel(main, layer)
+	await _check_collision(main, layer)
 	print("\n%d failure(s)" % _failures)
 	quit(1 if _failures > 0 else 0)
 
@@ -287,7 +288,7 @@ func _check_panel(main: Node3D, layer: ArmourLayer) -> void:
 	_check(ui._rows.size() == pieces.size(), "pieces list has a row per piece")
 	var p: ArmourPiece = pieces[0]
 	var r: Dictionary = ui._rows[p]
-	_check(r.name.text == p.display_name() and r.slot.text == layer.slots[p.slot_id].label,
+	_check(r.name.text == p.display_name() and r.slot.text.begins_with(layer.slots[p.slot_id].label),
 			"row shows the piece name and its body part")
 	_check(r.scale.text.ends_with("%"), "row shows the scale (%s)" % r.scale.text)
 	ui.set_piece_visible(p, false)
@@ -395,3 +396,81 @@ func _check_realign(dir: String, main: Node3D, layer: ArmourLayer) -> void:
 	for p in [upright, lying, copy, again]:
 		layer.remove_piece(p)
 	await process_frame
+
+
+## Red / amber / normal colouring from the whole-body collision check.
+func _check_collision(main: Node3D, layer: ArmourLayer) -> void:
+	var ui = main.get_node("UI/ArmourUI")
+	var ch: Character = main.get_node("Character")
+	for p in layer.pieces():
+		layer.remove_piece(p)
+	await process_frame
+	layer.set_gap_mm(3.0)
+	var dir := OS.get_user_data_dir().path_join("armour_test")
+	var v: ArmourPiece = layer.import_piece(dir + "/vambrace.stl", "forearm_l",
+			ArmourSlots.FitType.ENCASING, "outer")
+	await process_frame
+	var S := ArmourCollision.State
+	_check(v.collision_state == S.CLEAR, "auto-fitted vambrace is shown normally (closest %.1f mm)"
+			% (v.body_distance * 1000.0))
+	_check(v.material_override.albedo_color == ArmourPiece.METAL_COLOUR, "normal piece keeps the metal colour")
+	_check(not ui._rows[v].dot.visible, "no warning dot on a clear piece")
+
+	layer.set_gap_mm(10.0)
+	_check(v.collision_state == S.NEAR, "a bigger air gap turns it amber")
+	_check(v.material_override.albedo_color == ArmourPiece.NEAR_COLOUR, "amber piece is tinted amber")
+	_check(ui._rows[v].dot.visible and "inside 10.0 mm gap" in ui._rows[v].slot.text,
+			"pieces list shows the amber warning")
+	layer.set_gap_mm(3.0)
+	_check(v.collision_state == S.CLEAR, "back to the tight gap it is normal again")
+
+	var fitted := v.scale_factors
+	var t := Time.get_ticks_usec()
+	v.scale_factors = fitted * 0.85
+	layer.placement_edited(v)
+	var quick_ms := (Time.get_ticks_usec() - t) / 1000.0
+	_check(v.collision_state == S.COLLIDING, "scaling it down into the arm turns it red")
+	_check(v.material_override.albedo_color == ArmourPiece.COLLIDING_COLOUR, "red piece is tinted red")
+	print("     edit with quick check took %.1f ms" % quick_ms)
+	_check(v in layer._pending_full, "a full check follows a hand edit")
+	layer._finish_checks()
+	_check(v.collision_state == S.COLLIDING and layer._pending_full.is_empty(), "full check agrees")
+	_check(ui._rows[v].dot.visible and "cuts in" in ui._rows[v].slot.text, "pieces list shows the red warning")
+	var row: Dictionary = layer.report()[0]
+	_check(row.fit_state == "colliding" and row.intersects and row.closest_mm < 0.0,
+			"report marks it colliding")
+	_check(ui._report.text.contains("COLLIDES"), "scale report text says it collides")
+	_check(layer.report_csv().contains(",colliding"), "CSV has the fit check")
+
+	v.scale_factors = fitted
+	layer.placement_edited(v)
+	layer._finish_checks()
+	_check(v.collision_state == S.CLEAR, "scaling back clears it")
+
+	# Pushed sideways into the arm: moving counts, not just scaling.
+	v.offset.x += 0.03
+	layer.placement_edited(v)
+	_check(v.collision_state == S.COLLIDING, "moving it into the arm turns it red")
+	v.rotation_deg = Vector3(0, 0, 25)
+	layer.placement_edited(v)
+	layer._finish_checks()
+	_check(v.collision_state == S.COLLIDING, "rotation is checked too")
+
+	ui.set_piece_visible(v, false)
+	_check(v.collision_state == S.NONE, "hidden pieces are not checked")
+	_check(layer.report()[0].fit_state == "hidden", "report says hidden")
+	ui.set_piece_visible(v, true)
+	_check(v.collision_state == S.COLLIDING, "showing it checks it again")
+
+	# Body changes: a much thicker forearm collides with the fitted piece.
+	v.offset = Vector3.ZERO
+	v.rotation_deg = Vector3.ZERO
+	layer.auto_fit(v)
+	_check(v.collision_state == S.CLEAR, "auto-fit clears the warning")
+	var key: String = layer._collision_key
+	ch.measurements.set_cm("forearm", 34.0)
+	await process_frame
+	layer.refresh()
+	_check(layer._collision_key != key, "body grid rebuilt after measurements change")
+	_check(v.collision_state == S.COLLIDING, "a thicker forearm turns it red (cuts in %.1f mm)"
+			% (-v.body_distance * 1000.0))

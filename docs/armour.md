@@ -70,6 +70,31 @@ The **Selected piece** section has the same controls as numbers:
 The info under the buttons shows the scale, the scaled size and the gap to
 the skin (closest and average). It warns if the part cuts into the body.
 
+## Collision colours
+
+Every visible part is checked against the whole body (skin and underwear,
+the same surface auto-fit uses), not just its own body part:
+
+- **Red**: the part cuts into the body. The pieces list shows a red dot and
+  how deep, for example "cuts in 3.0 mm".
+- **Amber**: it doesn't touch, but somewhere it is closer than the air gap.
+  The list shows an amber dot and the distance.
+- **Normal metal**: it is at least the air gap away everywhere.
+
+The colour updates as you move, turn or scale a part (handles or the boxes),
+change the air gap, or change the body. While you drag, a quicker check runs
+on fewer points; the full check follows a moment after you stop. Hidden parts
+are not checked. The scale report and CSV show the same result ("Closest to
+body mm" and "Fit check" columns).
+
+How it works: the body's vertices go into a grid of 2 cm boxes. Each point
+on the part finds the nearest body vertex, and its distance is taken along
+that vertex's outward normal, so points under the skin come out negative.
+The closest few are then measured exactly against the body's triangles.
+Auto-fit only looks at the part's own body part, so a part that fits its
+limb can still show red where it reaches past it (a greave into the top of
+the foot, a pauldron into the neck).
+
 ## Fitting
 
 - **Air gap**: Tight is 3 mm, Loose is 10 mm, or choose Custom and type a
@@ -100,9 +125,11 @@ good enough for a few millimetres of clearance.
 ## Scale report
 
 The **Scale report**, in the Add Armour dialog, lists every part with its scale (one percentage if
-it's even, otherwise X / Y / Z in the file's axes) and its closest gap. **Copy
+it's even, otherwise X / Y / Z in the file's axes) and whether it collides,
+sits inside the air gap or is clear. **Copy
 as CSV** and **Save CSV...** give a table with the scale per axis, the scaled
-size in mm and the closest and average gaps.
+size in mm, the closest and average gaps over its body part, and the
+whole-body check.
 
 ## Limits
 
@@ -123,9 +150,11 @@ size in mm and the closest and average gaps.
 | `scripts/armour/armour_slots.gd` | Body parts armour attaches to, by bone |
 | `scripts/armour/body_probe.gd` | Reads the current body shape and cuts out a body part |
 | `scripts/armour/armour_fitter.gd` | Gap measurement and auto-fit |
+| `scripts/armour/armour_collision.gd` | Whole-body collision check behind the red / amber colours |
 | `scripts/armour/armour_piece.gd` | One imported part and its placement |
 | `scripts/armour/armour_layer.gd` | Keeps parts on the character, report and CSV |
 | `scripts/armour/armour_ui.gd` | The Armour panel |
 | `scripts/armour/armour_gizmo.gd` | Click-to-select and move/rotate/scale handles in the 3D view |
 | `tests/armour_test.gd` | Headless test: `godot --headless -s res://tests/armour_test.gd` |
 | `tests/armour_screenshot.gd` | Renders the character wearing the sample parts |
+| `tests/collision_screenshot.gd` | Renders red, amber and normal parts |
