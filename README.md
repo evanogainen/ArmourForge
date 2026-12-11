@@ -59,23 +59,27 @@ It runs on Windows, Linux and macOS and is built with
 
 ### Download a build
 
-Builds for all three systems are made by the **Build** workflow on GitHub
-Actions:
-
-- Tagged versions (such as `v0.1.0`) are on the
-  [Releases](../../releases) page.
-- The latest build of any branch is under
-  [Actions > Build](../../actions/workflows/build.yml): open a run and
-  download **ArmourForge-builds** from its Artifacts.
-
-Each download has the app, a `samples/armour` folder of test armour parts and
-`LICENSES.md`.
+Download the latest version from the
+**[Releases page](https://github.com/evanogainen/ArmourForge/releases/latest)**.
+Each release has one download per system, plus `SHA256SUMS.txt` to check
+them. Each download has the app, a `samples/armour` folder of test armour
+parts and `LICENSES.md`.
 
 | System | Download | To run |
 | --- | --- | --- |
-| Windows (64-bit) | `ArmourForge-…-windows.zip` | Unzip and run `ArmourForge.exe`. If SmartScreen says "Windows protected your PC", choose **More info > Run anyway** (the app isn't code-signed yet). |
-| Linux (x86_64) | `ArmourForge-…-linux.tar.gz` | Extract and run `./ArmourForge.x86_64`. Needs Vulkan drivers. |
-| macOS (Intel and Apple Silicon) | `ArmourForge-…-macos.zip` | Unzip and open `ArmourForge.app`. Unless the build was signed and notarised, macOS blocks it the first time: open it from **System Settings > Privacy & Security > Open Anyway**. |
+| Windows (64-bit) | `ArmourForge-v…-windows-x86_64.zip` | Unzip and run `ArmourForge.exe`. |
+| Linux (x86_64) | `ArmourForge-v…-linux-x86_64.tar.gz` | Extract and run `./ArmourForge.x86_64`. Needs Vulkan drivers. |
+| macOS (Intel and Apple Silicon) | `ArmourForge-v…-macos-universal.zip` | Unzip and open `ArmourForge.app`. |
+
+**The Windows and macOS builds are not code-signed**, so both systems warn
+you the first time:
+
+- **Windows:** SmartScreen says "Windows protected your PC". Choose
+  **More info > Run anyway**.
+- **macOS:** it says "ArmourForge can't be opened". Open
+  **System Settings > Privacy & Security** and choose **Open Anyway** next to
+  the ArmourForge message. The macOS build hasn't been tested on a real Mac
+  yet.
 
 ArmourForge needs a graphics card that supports Vulkan, Direct3D 12 or Metal.
 

@@ -55,6 +55,21 @@ godot --headless --export-release "macOS"   build/macos/ArmourForge.zip
 
 Then copy `samples/armour` next to the result if you want the samples.
 
+## Making a release without GitHub Actions
+
+`tools/package_release.sh` does the exports above, adds the samples and
+`LICENSES.md`, and writes the three downloads plus `SHA256SUMS.txt` to
+`dist/` (gitignored). It runs on Linux, macOS, or Git Bash / WSL on Windows,
+with Godot 4.7.1 and its templates installed:
+
+```sh
+GODOT=/path/to/godot tools/package_release.sh v0.1.0
+gh release create v0.1.0 dist/* --title "ArmourForge v0.1.0" --notes-file notes.md
+```
+
+Bump `application/file_version`, `product_version`, `short_version` and
+`version` in `export_presets.cfg` first so the apps report the new version.
+
 ## GitHub Actions
 
 `.github/workflows/build.yml` builds all three on Ubuntu. Run it from
