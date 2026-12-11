@@ -31,7 +31,16 @@ Sample parts to try are in `samples/armour/` (regenerate with
 
 ## Adjusting
 
-Select a part in **Pieces** to change it:
+Click a part in the 3D view (or in the **Pieces** list) to select it. In the
+view you can then:
+
+- drag the part itself to slide it across the screen,
+- drag the red, green or blue arrow to move it along X, Y or Z,
+- drag the white box in the middle to scale it (right or up grows it).
+
+Left-drags that start away from the armour still orbit the camera.
+
+The panel has the same controls as numbers:
 
 - **Position** in mm. X is across, Y runs along the body part (up the limb,
   or up for the head and torso), Z is forward.
@@ -103,5 +112,6 @@ size in mm and the closest and average gaps.
 | `scripts/armour/armour_piece.gd` | One imported part and its placement |
 | `scripts/armour/armour_layer.gd` | Keeps parts on the character, report and CSV |
 | `scripts/armour/armour_ui.gd` | The Armour panel |
+| `scripts/armour/armour_gizmo.gd` | Click-to-select and move/scale handles in the 3D view |
 | `tests/armour_test.gd` | Headless test: `godot --headless -s res://tests/armour_test.gd` |
 | `tests/armour_screenshot.gd` | Renders the character wearing the sample parts |

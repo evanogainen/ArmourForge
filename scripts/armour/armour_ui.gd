@@ -3,6 +3,7 @@ extends Control
 ## nudge them, auto-fit them with an air gap and report the scale factors.
 
 signal focus_requested(y: float, distance: float)
+signal selection_changed(piece: ArmourPiece)
 
 const GAP_PRESETS := ["Tight (3 mm)", "Loose (10 mm)", "Custom"]
 const SIDE_IDS := ["front", "back", "outer", "top", "shoulder"]
@@ -131,6 +132,8 @@ func _build() -> void:
 
 	# --- Pieces ---
 	_section(box, "Pieces")
+	box.add_child(_small_label("Click a part in the view to select it. Drag the part to slide it, "
+			+ "drag an arrow to move along that axis, or drag the white box to scale."))
 	_list = ItemList.new()
 	_list.custom_minimum_size.y = 110
 	_list.item_selected.connect(func(i: int) -> void: _select(layer.pieces()[i]))
@@ -258,8 +261,13 @@ func _rebuild_list() -> void:
 	_detail.visible = _selected != null
 	for p in pieces:
 		p.set_selected(p == _selected)
+	selection_changed.emit(_selected)
 	_sync_detail()
 	_update_report()
+
+
+func select(p: ArmourPiece) -> void:
+	_select(p)
 
 
 func _select(p: ArmourPiece) -> void:

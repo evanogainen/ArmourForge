@@ -31,6 +31,7 @@ func _initialize() -> void:
 		quit(_failures)
 		return
 	await _check_fitting(dir, ch, layer)
+	await _check_gizmo(main, layer)
 	print("\n%d failure(s)" % _failures)
 	quit(1 if _failures > 0 else 0)
 
@@ -163,3 +164,71 @@ func _check_fitting(dir: String, ch: Character, layer: ArmourLayer) -> void:
 	var csv := layer.report_csv()
 	_check(csv.split("\n", false).size() == layer.pieces().size() + 1, "CSV report has a row per piece")
 	print(csv)
+
+
+func _mouse(gizmo: ArmourGizmo, pos: Vector2, pressed: bool) -> void:
+	var e := InputEventMouseButton.new()
+	e.button_index = MOUSE_BUTTON_LEFT
+	e.pressed = pressed
+	e.position = pos
+	gizmo._unhandled_input(e)
+
+
+func _move(gizmo: ArmourGizmo, pos: Vector2) -> void:
+	var e := InputEventMouseMotion.new()
+	e.button_mask = MOUSE_BUTTON_MASK_LEFT
+	e.position = pos
+	gizmo._unhandled_input(e)
+
+
+func _drag(gizmo: ArmourGizmo, from: Vector2, to: Vector2) -> void:
+	_mouse(gizmo, from, true)
+	for i in range(1, 6):
+		_move(gizmo, from.lerp(to, i / 5.0))
+	_mouse(gizmo, to, false)
+
+
+func _check_gizmo(main: Node3D, layer: ArmourLayer) -> void:
+	var gizmo: ArmourGizmo = main.get_node("ArmourGizmo")
+	var ui = main.get_node("UI/ArmourUI")
+	var cam: Camera3D = main.get_node("Camera3D")
+	root.size = Vector2i(1600, 900)  # headless windows are tiny otherwise
+	cam.focus(1.0, 3.2)
+	await process_frame
+	var chest: ArmourPiece
+	for p in layer.pieces():
+		if p.slot_id == "chest":
+			chest = p
+	if chest == null:
+		_check(false, "chest plate present for gizmo test")
+		return
+	layer.refit_on_change = false
+	# Click a point on the plate away from the gizmo handles.
+	var aside := chest.global_position + chest.frame.basis.x * 0.12 + chest.frame.basis.y * 0.08
+	var click := cam.unproject_position(aside)
+	_check(gizmo.pick_piece(click) == chest, "ray pick finds the chest plate under the mouse")
+	_mouse(gizmo, click, true)
+	_mouse(gizmo, click, false)
+	_check(ui._selected == chest and gizmo.piece == chest, "clicking the plate selects it in the panel")
+
+	gizmo._process(0.0)
+	var before := chest.offset
+	_drag(gizmo, click, click + Vector2(40, 0))
+	_check(chest.offset.distance_to(before) > 0.005, "dragging the plate slides it")
+
+	gizmo._process(0.0)
+	before = chest.offset
+	var o := cam.unproject_position(gizmo.global_position)
+	var tip := cam.unproject_position(gizmo.global_position + gizmo.axis_dir(1) * gizmo.scale.x * 0.7)
+	var along := (tip - o).normalized()
+	_drag(gizmo, tip, tip + along * 40.0)
+	var d := chest.offset - before
+	_check(d.y > 0.005 and absf(d.x) < 0.0005 and absf(d.z) < 0.0005,
+			"dragging the green arrow moves only along Y (%s)" % d)
+
+	gizmo._process(0.0)
+	var s0 := chest.scale_factors
+	o = cam.unproject_position(gizmo.global_position)
+	_drag(gizmo, o, o + Vector2(60, 0))
+	_check(chest.scale_factors.x > s0.x * 1.1, "dragging the white box scales the plate up")
+	_check(chest.clearance.has("min"), "gap readout updates after a gizmo drag")

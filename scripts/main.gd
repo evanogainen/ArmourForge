@@ -28,5 +28,13 @@ func _setup_armour() -> void:
 	$UI.add_child(armour_ui)
 	armour_ui.setup(armour)
 	armour_ui.focus_requested.connect(camera.focus)
+	# Click-to-select and move/scale handles in the 3D view. Added last so it
+	# sees mouse clicks before the orbit camera does.
+	var gizmo := ArmourGizmo.new()
+	gizmo.name = "ArmourGizmo"
+	add_child(gizmo)
+	gizmo.setup(armour, camera)
+	gizmo.piece_clicked.connect(armour_ui.select)
+	armour_ui.selection_changed.connect(gizmo.select)
 	# With panels on both sides the character stays in the middle.
 	camera.view_shift = 0.0
