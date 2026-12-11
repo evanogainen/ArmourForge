@@ -65,7 +65,7 @@ func _build() -> void:
 
 	var title := Label.new()
 	title.text = "Armour"
-	title.add_theme_font_size_override("font_size", 22)
+	title.theme_type_variation = "PanelTitle"
 	box.add_child(title)
 
 	# --- Import ---
@@ -84,6 +84,7 @@ func _build() -> void:
 	box.add_child(_import_fit)
 	var import_btn := Button.new()
 	import_btn.text = "Import armour file..."
+	import_btn.theme_type_variation = "AccentButton"
 	import_btn.pressed.connect(func() -> void: _file_dialog.popup_centered_ratio(0.7))
 	box.add_child(import_btn)
 	_status = Label.new()
@@ -447,14 +448,14 @@ func _section(box: VBoxContainer, text: String) -> void:
 	box.add_child(HSeparator.new())
 	var l := Label.new()
 	l.text = text
-	l.add_theme_font_size_override("font_size", 17)
+	l.theme_type_variation = "SectionHeader"
 	box.add_child(l)
 
 
 func _small_label(text: String) -> Label:
 	var l := Label.new()
 	l.text = text
-	l.add_theme_font_size_override("font_size", 12)
+	l.theme_type_variation = "HintLabel"
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	return l
 

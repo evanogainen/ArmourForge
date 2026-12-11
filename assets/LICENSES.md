@@ -45,3 +45,15 @@ skin weights, the CC0 statement is in the files themselves. The targets and
 `rig.game_engine.json` carry no header. Their CC0 status rests on MakeHuman's
 general 2020 release of its data under CC0. Confirm this against the MPFB
 repository's licence notes before a commercial release.
+
+## Fonts
+
+The UI fonts in `assets/fonts/` come from [Google Fonts](https://github.com/google/fonts)
+and are under the SIL Open Font License 1.1. Each folder holds its `OFL.txt`.
+
+| Font | Used by | Licence |
+|---|---|---|
+| Orbitron (variable) | Sci-fi theme headings | OFL 1.1, `assets/fonts/orbitron/OFL.txt` |
+| Rajdhani Medium | Sci-fi theme text | OFL 1.1, `assets/fonts/rajdhani/OFL.txt` |
+| Cinzel (variable) | Fantasy theme headings | OFL 1.1, `assets/fonts/cinzel/OFL.txt` |
+| EB Garamond (variable) | Fantasy theme text | OFL 1.1, `assets/fonts/ebgaramond/OFL.txt` |

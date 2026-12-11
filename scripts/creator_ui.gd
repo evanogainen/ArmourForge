@@ -33,19 +33,14 @@ func _build() -> void:
 	box.add_theme_constant_override("separation", 8)
 	scroll.add_child(box)
 
-	var title := Label.new()
-	title.text = "ArmourForge"
-	title.add_theme_font_size_override("font_size", 26)
-	box.add_child(title)
-
 	# --- Body ---
-	_section(box, "Body")
-	var sex_opt := _option_row(box, "Sex", ["Female", "Male"], measurements.sex)
+	var body := _section(box, "Body")
+	var sex_opt := _option_row(body, "Sex", ["Female", "Male"], measurements.sex)
 	_sex_option = sex_opt
 	sex_opt.item_selected.connect(func(i: int) -> void:
 		measurements.set_sex(i)
 		_sync_spinboxes())
-	var unit_opt := _option_row(box, "Units", ["cm", "inches"], 0)
+	var unit_opt := _option_row(body, "Units", ["cm", "inches"], 0)
 	unit_opt.item_selected.connect(func(i: int) -> void:
 		_use_inches = i == 1
 		_sync_spinboxes())
@@ -54,28 +49,28 @@ func _build() -> void:
 		sb.step = 0.1
 		sb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		sb.value_changed.connect(_on_measurement_changed.bind(id))
-		_row(box, BodyMeasurements.FIELDS[id][0], sb)
+		_row(body, BodyMeasurements.FIELDS[id][0], sb)
 		_spinboxes[id] = sb
 	var reset := Button.new()
 	reset.text = "Reset to average"
 	reset.pressed.connect(func() -> void:
 		measurements.reset_to_defaults()
 		_sync_spinboxes())
-	box.add_child(reset)
+	body.add_child(reset)
 	_sync_spinboxes()
 
 	# --- Skin & underwear ---
-	_section(box, "Skin")
-	_dict_option(box, "Skin tone", Appearance.SKIN_TONES, "skin_tone")
-	_dict_option(box, "Underwear", Appearance.UNDERWEAR_COLORS, "underwear_color")
+	var skin := _section(box, "Skin")
+	_dict_option(skin, "Skin tone", Appearance.SKIN_TONES, "skin_tone")
+	_dict_option(skin, "Underwear", Appearance.UNDERWEAR_COLORS, "underwear_color")
 
 	# --- Hair ---
-	_section(box, "Hair")
-	_dict_option(box, "Style", Appearance.HAIR_STYLES, "hair_style")
-	_dict_option(box, "Colour", Appearance.HAIR_COLORS, "hair_color")
+	var hair := _section(box, "Hair")
+	_dict_option(hair, "Style", Appearance.HAIR_STYLES, "hair_style")
+	_dict_option(hair, "Colour", Appearance.HAIR_COLORS, "hair_color")
 
 	# --- Makeup ---
-	_section(box, "Makeup")
+	var makeup := _section(box, "Makeup")
 	for id in Appearance.MAKEUP_LAYERS:
 		var picker := ColorPickerButton.new()
 		picker.color = appearance.makeup[id].color
@@ -88,29 +83,38 @@ func _build() -> void:
 		h.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		h.add_child(picker)
 		h.add_child(slider)
-		_row(box, Appearance.MAKEUP_LAYERS[id][0], h)
+		_row(makeup, Appearance.MAKEUP_LAYERS[id][0], h)
 		var apply := func(_v = null) -> void:
 			appearance.set_makeup(id, picker.color, slider.value)
 			focus_requested.emit(1.55, 0.9)
 		picker.color_changed.connect(apply)
 		slider.value_changed.connect(apply)
 
-	_section(box, "View")
+	var view := _section(box, "View")
 	var views := HBoxContainer.new()
 	for v in [["Full body", 0.95, 3.2], ["Face", 1.55, 0.9]]:
 		var b := Button.new()
 		b.text = v[0]
 		b.pressed.connect(func() -> void: focus_requested.emit(v[1], v[2]))
 		views.add_child(b)
-	box.add_child(views)
+	view.add_child(views)
 
 
-func _section(box: VBoxContainer, text: String) -> void:
-	box.add_child(HSeparator.new())
+## Adds a header and a themed box for a group of controls; returns the box's
+## content for the rows to go into.
+func _section(box: VBoxContainer, text: String) -> VBoxContainer:
 	var l := Label.new()
 	l.text = text
-	l.add_theme_font_size_override("font_size", 18)
+	l.theme_type_variation = "SectionHeader"
 	box.add_child(l)
+	var panel := PanelContainer.new()
+	panel.theme_type_variation = "SectionPanel"
+	panel.add_to_group(ThemeManager.SECTION_GROUP)
+	box.add_child(panel)
+	var content := VBoxContainer.new()
+	content.add_theme_constant_override("separation", 6)
+	panel.add_child(content)
+	return content
 
 
 func _row(box: VBoxContainer, label: String, control: Control) -> void:
