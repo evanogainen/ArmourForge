@@ -235,6 +235,49 @@ func _check_gizmo(main: Node3D, layer: ArmourLayer) -> void:
 	_check(chest.scale_factors.x > s0.x * 1.1, "dragging the white box scales the plate up")
 	_check(chest.clearance.has("min"), "gap readout updates after a gizmo drag")
 
+	# Rotation rings: they change the hand-set Rotation, never the saved
+	# orientation, and the panel shows the same numbers.
+	var saved := Basis(Vector3.UP, 0.3)
+	chest.orientation = saved
+	chest.rotation_deg = Vector3.ZERO
+	layer.placement_edited(chest)
+	gizmo._process(0.0)
+	# Blue ring where it crosses the green one: the face-on ring wins.
+	var cross := cam.unproject_position(gizmo.ring_point(2, 0.0))
+	_check(gizmo._handle_at(cross) == gizmo.H_RING + 2, "where rings cross, the face-on one is picked")
+	var start := cam.unproject_position(gizmo.ring_point(2, PI / 4.0))  # blue ring, upper right
+	_check(gizmo._handle_at(start) == gizmo.H_RING + 2, "the blue ring is under the mouse")
+	_drag(gizmo, start, start + Vector2(-30, -30))  # along it, anticlockwise
+	var r := chest.rotation_deg
+	_check(r.z > 5.0 and absf(r.x) < 0.5 and absf(r.y) < 0.5,
+			"dragging the blue ring turns the plate around Z (%s)" % r)
+	_check(r == r.round(), "ring turns are whole degrees (%s)" % r)
+	_check(chest.orientation.is_equal_approx(saved), "ring drag keeps the saved orientation")
+	_check(Vector3(ui._rot[0].value, ui._rot[1].value, ui._rot[2].value) == r,
+			"panel Rotation fields follow the ring drag")
+	_check(chest.basis.orthonormalized().is_equal_approx(
+			(chest.frame.basis * chest.placement_basis()).orthonormalized()),
+			"the plate's transform matches its rotation and orientation")
+
+	gizmo._process(0.0)
+	var before_rot := chest.rotation_deg
+	var gy := cam.unproject_position(gizmo.ring_point(1, -PI / 4.0))  # green ring, front left
+	_check(gizmo._handle_at(gy) == gizmo.H_RING + 1, "the green ring is under the mouse")
+	_drag(gizmo, gy, gy + Vector2(40, 0))
+	var q := Basis.from_euler(chest.rotation_deg * (PI / 180.0)) \
+			* Basis.from_euler(before_rot * (PI / 180.0)).inverse()
+	_check(absf(q.get_rotation_quaternion().get_axis().dot(Vector3.UP)) > 0.99
+			and q.get_rotation_quaternion().get_angle() > deg_to_rad(5.0),
+			"dragging the green ring turns the plate around Y")
+
+	chest.rotation_deg = Vector3.ZERO
+	chest.orientation = Basis.IDENTITY
+	layer.placement_edited(chest)
+	gizmo._process(0.0)
+	_mouse(gizmo, Vector2(20, 20), true)  # empty corner
+	_check(gizmo._drag == gizmo.Drag.NONE, "a press away from the armour is left for the camera")
+	_mouse(gizmo, Vector2(20, 20), false)
+
 
 ## The right-hand panel: one row per piece, visibility toggles, delete, the
 ## Add Armour dialog and folding sections.

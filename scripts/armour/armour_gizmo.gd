@@ -1,12 +1,16 @@
 class_name ArmourGizmo
 extends Node3D
-## Click to select armour pieces in the 3D view, and move or scale the
+## Click to select armour pieces in the 3D view, and move, turn or scale the
 ## selected piece with handles:
 ##
 ## - Click a piece to select it.
 ## - Drag a piece to slide it across the screen.
 ## - Drag a coloured arrow to move along that axis (red X across, green Y
 ##   along the body part, blue Z forward, as in the panel).
+## - Drag a coloured ring to turn around that axis. Hold Ctrl to step by 15°.
+##   This changes the piece's Rotation (rotation_deg, whole degrees, as the
+##   panel shows it); the orientation saved in the Realign dialog stays
+##   underneath it, so Snap to body still goes back to that.
 ## - Drag the white box in the middle to scale (right or up grows it).
 ##
 ## Left-drags that don't start on a piece or handle still orbit the camera.
@@ -16,8 +20,15 @@ signal piece_clicked(piece: ArmourPiece)
 const AXIS_COLORS := [Color(0.95, 0.3, 0.3), Color(0.35, 0.9, 0.35), Color(0.35, 0.55, 1.0)]
 const HANDLE_PICK_PX := 12.0
 const SCREEN_SIZE := 0.07  # handle length as a fraction of camera distance
+const RING_RADIUS := 1.3     # in handle lengths, outside the arrow tips
+const RING_SEGMENTS := 64    # points per ring for picking
+const SNAP_DEG := 15.0       # Ctrl-drag step on a ring
 
-enum Drag { NONE, AXIS, FREE, SCALE }
+## Handle ids from _handle_at().
+const H_SCALE := 3
+const H_RING := 4  # 4, 5, 6: rings around X, Y, Z
+
+enum Drag { NONE, AXIS, FREE, SCALE, ROTATE }
 
 var layer: ArmourLayer
 var camera: Camera3D
@@ -25,6 +36,8 @@ var piece: ArmourPiece  # the selected piece
 
 var _axes: Array[Node3D] = []
 var _axis_mats: Array[StandardMaterial3D] = []
+var _rings: Array[MeshInstance3D] = []
+var _ring_mats: Array[StandardMaterial3D] = []
 var _scale_box: MeshInstance3D
 var _scale_mat: StandardMaterial3D
 var _drag := Drag.NONE
@@ -38,6 +51,12 @@ var _start_point := Vector3.ZERO
 var _drag_origin := Vector3.ZERO
 var _drag_dir := Vector3.ZERO
 var _drag_plane := Plane()
+var _start_rot := Basis.IDENTITY
+var _rot_angle := 0.0        # radians turned so far in a ring drag
+var _rot_last := 0.0         # last screen angle around the centre
+var _rot_tangent := Vector2.ZERO  # screen direction of a positive turn at the grab point
+var _rot_px := 1.0           # pixels of drag per radian along the tangent
+var _rot_circular := true    # false when the ring is seen nearly edge-on
 
 
 func setup(l: ArmourLayer, cam: Camera3D) -> void:
@@ -81,6 +100,25 @@ func _build() -> void:
 			arm.rotation.x = PI / 2.0
 		add_child(arm)
 		_axes.append(arm)
+	for i in 3:
+		var mat := _handle_material(AXIS_COLORS[i])
+		mat.render_priority = 5  # arrows and the box draw over the rings
+		_ring_mats.append(mat)
+		var ring := MeshInstance3D.new()
+		var torus := TorusMesh.new()
+		torus.inner_radius = RING_RADIUS - 0.022
+		torus.outer_radius = RING_RADIUS + 0.022
+		torus.rings = RING_SEGMENTS
+		torus.ring_segments = 6
+		ring.mesh = torus
+		ring.material_override = mat
+		# A torus lies flat around +Y; stand it up around X and Z.
+		if i == 0:
+			ring.rotation.z = PI / 2.0
+		elif i == 2:
+			ring.rotation.x = PI / 2.0
+		add_child(ring)
+		_rings.append(ring)
 	_scale_mat = _handle_material(Color(0.95, 0.95, 0.95))
 	_scale_mat.render_priority = 20  # draw over an arrow pointing at the camera
 	_scale_box = MeshInstance3D.new()
@@ -119,7 +157,9 @@ func _process(_delta: float) -> void:
 func _highlight(h: int) -> void:
 	for i in 3:
 		_axis_mats[i].albedo_color = AXIS_COLORS[i].lightened(0.45) if h == i else AXIS_COLORS[i]
-	_scale_mat.albedo_color = Color(1, 0.85, 0.3) if h == 3 else Color(0.95, 0.95, 0.95)
+		_ring_mats[i].albedo_color = AXIS_COLORS[i].lightened(0.45) if h == H_RING + i \
+				else AXIS_COLORS[i]
+	_scale_mat.albedo_color = Color(1, 0.85, 0.3) if h == H_SCALE else Color(0.95, 0.95, 0.95)
 
 
 ## World direction of a gizmo axis (0 X, 1 Y, 2 Z).
@@ -127,8 +167,16 @@ func axis_dir(i: int) -> Vector3:
 	return global_transform.basis.orthonormalized()[i]
 
 
+## World point on the ring around axis i at angle t.
+func ring_point(i: int, t: float) -> Vector3:
+	var b := global_transform.basis.orthonormalized()
+	var u: Vector3 = b[(i + 1) % 3]
+	var v: Vector3 = b[(i + 2) % 3]
+	return global_position + (u * cos(t) + v * sin(t)) * RING_RADIUS * scale.x
+
+
 ## Which handle is under a screen point: 0-2 an axis arrow, 3 the scale box,
-## -1 none.
+## 4-6 a rotation ring, -1 none. The box wins over arrows, arrows over rings.
 func _handle_at(pos: Vector2) -> int:
 	if not visible or piece == null:
 		return -1
@@ -137,15 +185,38 @@ func _handle_at(pos: Vector2) -> int:
 		return -1
 	var o2 := camera.unproject_position(o)
 	if pos.distance_to(o2) <= HANDLE_PICK_PX * 1.3:
-		return 3
+		return H_SCALE
 	var best := -1
 	var best_d := HANDLE_PICK_PX
 	for i in 3:
 		var tip := camera.unproject_position(o + axis_dir(i) * scale.x)
 		var d := pos.distance_to(Geometry2D.get_closest_point_to_segment(pos, o2, tip))
-		if d < best_d and pos.distance_to(o2) > HANDLE_PICK_PX * 1.3:
+		if d < best_d:
 			best_d = d
 			best = i
+	if best >= 0:
+		return best
+	# Rings cross each other; where two are about as close, take the one
+	# that faces the camera more (an edge-on ring is only a line).
+	best_d = INF
+	var view := (camera.global_position - o).normalized()
+	for i in 3:
+		var d := _ring_distance(i, pos)
+		var score := d - 4.0 * absf(axis_dir(i).dot(view))
+		if d < HANDLE_PICK_PX and score < best_d:
+			best_d = score
+			best = H_RING + i
+	return best
+
+
+## Screen distance from a point to the ring around axis i.
+func _ring_distance(i: int, pos: Vector2) -> float:
+	var best := INF
+	var prev := camera.unproject_position(ring_point(i, 0.0))
+	for k in range(1, RING_SEGMENTS + 1):
+		var p := camera.unproject_position(ring_point(i, TAU * k / RING_SEGMENTS))
+		best = minf(best, pos.distance_to(Geometry2D.get_closest_point_to_segment(pos, prev, p)))
+		prev = p
 	return best
 
 
@@ -192,7 +263,10 @@ func _on_press(pos: Vector2) -> void:
 	_press_pos = pos
 	var h := _handle_at(pos)
 	if h >= 0:
-		_begin(Drag.SCALE if h == 3 else Drag.AXIS, h, pos)
+		if h >= H_RING:
+			_begin(Drag.ROTATE, h - H_RING, pos)
+		else:
+			_begin(Drag.SCALE if h == H_SCALE else Drag.AXIS, h, pos)
 		get_viewport().set_input_as_handled()
 		return
 	var hit := pick_piece(pos)
@@ -209,6 +283,7 @@ func _begin(mode: Drag, axis: int, pos: Vector2) -> void:
 	_drag_axis = axis
 	_start_offset = piece.offset
 	_start_scale = piece.scale_factors
+	_start_rot = piece.rotation_basis()
 	# Fix the axis line and plane at the start, since the gizmo moves with
 	# the piece during the drag.
 	_drag_origin = piece.global_position
@@ -218,6 +293,35 @@ func _begin(mode: Drag, axis: int, pos: Vector2) -> void:
 	elif mode == Drag.FREE:
 		_drag_plane = Plane(-camera.global_transform.basis.z, _drag_origin)
 		_start_point = _plane_point(pos)
+	elif mode == Drag.ROTATE:
+		_begin_rotate(axis, pos)
+
+
+## Sets up a ring drag. Seen face-on, the piece follows the mouse around the
+## centre; seen nearly edge-on, dragging along the ring turns it.
+func _begin_rotate(axis: int, pos: Vector2) -> void:
+	_rot_angle = 0.0
+	var o2 := camera.unproject_position(_drag_origin)
+	_rot_last = (pos - o2).angle()
+	var a := axis_dir(axis)
+	_drag_dir = a
+	var view := (camera.global_position - _drag_origin).normalized()
+	_rot_circular = absf(a.dot(view)) > 0.25 and pos.distance_to(o2) > 4.0
+	# Ring point nearest the press, and which way a positive turn moves it.
+	var best_t := 0.0
+	var best_d := INF
+	for k in RING_SEGMENTS:
+		var t := TAU * k / RING_SEGMENTS
+		var d := pos.distance_to(camera.unproject_position(ring_point(axis, t)))
+		if d < best_d:
+			best_d = d
+			best_t = t
+	var w := ring_point(axis, best_t)
+	var radius := (w - _drag_origin).length()
+	var step := a.cross(w - _drag_origin).normalized() * radius * 0.05
+	var t2 := camera.unproject_position(w + step) - camera.unproject_position(w)
+	_rot_tangent = t2.normalized() if t2.length() > 0.5 else Vector2.RIGHT
+	_rot_px = maxf(t2.length() / 0.05, 40.0)
 
 
 func _on_drag(pos: Vector2) -> void:
@@ -242,7 +346,38 @@ func _on_drag(pos: Vector2) -> void:
 			var d := pos - _press_pos
 			var k := exp((d.x - d.y) * 0.004)
 			piece.scale_factors = _start_scale * clampf(k, 0.1, 10.0)
+		Drag.ROTATE:
+			_rotate_to(pos)
 	layer.placement_edited(piece)
+
+
+## Turns the piece around the dragged ring's axis to follow the mouse.
+func _rotate_to(pos: Vector2) -> void:
+	var a := _drag_dir
+	if _rot_circular:
+		var o2 := camera.unproject_position(_drag_origin)
+		var now := (pos - o2).angle()
+		# Screen angles run clockwise (y is down); a right-handed turn around
+		# an axis pointing at the camera looks anticlockwise.
+		var facing := signf(a.dot(camera.global_position - _drag_origin))
+		_rot_angle -= wrapf(now - _rot_last, -PI, PI) * facing
+		_rot_last = now
+	else:
+		_rot_angle = (pos - _press_pos).dot(_rot_tangent) / _rot_px
+	var deg := rad_to_deg(_rot_angle)
+	if Input.is_key_pressed(KEY_CTRL):
+		deg = snappedf(deg, SNAP_DEG)
+	set_ring_rotation(_drag_axis, deg)
+
+
+## Sets the selected piece's rotation to the drag-start rotation turned by
+## deg around slot axis i (the ring's axis). Kept in whole degrees so it
+## matches the Rotation fields in the panel.
+func set_ring_rotation(i: int, deg: float) -> void:
+	var local := Vector3.ZERO
+	local[i] = 1.0
+	var b := Basis(local, deg_to_rad(deg)) * _start_rot
+	piece.rotation_deg = (b.get_euler() * (180.0 / PI)).round() + Vector3.ZERO
 
 
 ## Position along the dragged axis line closest to the mouse ray.

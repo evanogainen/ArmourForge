@@ -97,7 +97,8 @@ func _build() -> void:
 	pieces.add_child(_rows_box)
 	pieces.add_child(_small_label("Click a part here or in the view to select it. Right-click a row "
 			+ "for more. In the view, drag the part to slide it, drag an arrow to move along "
-			+ "that axis, or drag the white box to scale."))
+			+ "that axis, drag a ring to turn around it (Ctrl for 15° steps), or drag the "
+			+ "white box to scale."))
 	_status = Label.new()
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	pieces.add_child(_status)
