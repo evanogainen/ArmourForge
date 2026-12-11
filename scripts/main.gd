@@ -66,6 +66,7 @@ func _setup_themes() -> void:
 	bar.add_action("Save Project", projects.ask_save)
 	bar.add_action("Load Project", projects.ask_open)
 	bar.add_action("Add Armour", $UI/ArmourUI.open_add_dialog)
+	bar.add_action("Scale Report", $UI/ArmourUI.open_report_dialog)
 	themes.theme_changed.connect($UI/ArmourUI.apply_theme_spec)
 	themes.setup(self)
 	for panel in [ui, $UI/ArmourUI, frame]:

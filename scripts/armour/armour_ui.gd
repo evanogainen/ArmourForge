@@ -3,9 +3,10 @@ extends Control
 ## row shows the piece's name and scale with its body part underneath, an eye
 ## to show or hide it, and a right-click menu to delete it. Below the list are
 ## the selected piece's settings and the fit settings, all in sections that
-## fold away. Importing and the scale report live in the "Add Armour" dialog
-## opened from the top bar (open_add_dialog). "Realign..." opens the Realign
-## dialog (realign_dialog.gd) for the selected piece.
+## fold away. Importing lives in the "Add Armour" dialog (open_add_dialog) and
+## the scale report in the "Scale Report" dialog (open_report_dialog), both
+## opened from the top bar. "Realign..." opens the Realign dialog
+## (realign_dialog.gd) for the selected piece.
 
 signal focus_requested(y: float, distance: float)
 signal selection_changed(piece: ArmourPiece)
@@ -35,6 +36,8 @@ var _save_dialog: FileDialog
 var _status: Label
 var _dialog: Control
 var _dialog_status: Label
+var _report_dialog: Control
+var _report_status: Label
 var _gap_preset: OptionButton
 var _gap_custom: SpinBox
 var _fit_mode: OptionButton
@@ -68,6 +71,7 @@ func setup(l: ArmourLayer) -> void:
 	layer.piece_updated.connect(_on_piece_updated)
 	_build()
 	_build_dialog()
+	_build_report_dialog()
 	_realign = ArmourRealignDialog.new()
 	_realign.saved.connect(_on_realign_saved)
 	add_child(_realign)
@@ -219,29 +223,30 @@ func _build() -> void:
 	add_child(_save_dialog)
 
 
-# --- Add Armour dialog --------------------------------------------------------
+# --- Dialogs ------------------------------------------------------------------
 
-## A modal box over the view with the import settings and the scale report.
-## Built from themed controls (not a separate window) so it follows the theme.
-func _build_dialog() -> void:
-	_dialog = Control.new()
-	_dialog.name = "AddArmourDialog"
-	_dialog.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_dialog.visible = false
-	add_child(_dialog)
+## A modal box over the view with a title and a Close button; returns the box
+## to fill. Built from themed controls (not a separate window) so it follows
+## the theme. Clicking the dimmed backdrop closes it too.
+func _make_modal(node_name: String, title_text: String, width: float, on_close: Callable) -> Array:
+	var root := Control.new()
+	root.name = node_name
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.visible = false
+	add_child(root)
 	var dim := ColorRect.new()
 	dim.color = Color(0, 0, 0, 0.45)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	dim.gui_input.connect(func(e: InputEvent) -> void:
 		if e is InputEventMouseButton and e.pressed:
-			close_add_dialog())
-	_dialog.add_child(dim)
+			on_close.call())
+	root.add_child(dim)
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_dialog.add_child(center)
+	root.add_child(center)
 	var win := PanelContainer.new()
-	win.custom_minimum_size.x = 520
+	win.custom_minimum_size.x = width
 	center.add_child(win)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 8)
@@ -249,19 +254,27 @@ func _build_dialog() -> void:
 
 	var title_row := HBoxContainer.new()
 	var title := Label.new()
-	title.text = "Add Armour"
+	title.text = title_text
 	title.theme_type_variation = "PanelTitle"
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title_row.add_child(title)
 	var close := Button.new()
 	close.text = "Close"
 	close.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	close.pressed.connect(close_add_dialog)
+	close.pressed.connect(on_close)
 	title_row.add_child(close)
 	box.add_child(title_row)
+	return [root, box]
 
-	# --- Import ---
-	var imp := CollapsibleSection.add_to(box, "Import a part (STL, OBJ, 3MF)").content
+
+# --- Add Armour dialog --------------------------------------------------------
+
+## Import settings and the button that picks the files.
+func _build_dialog() -> void:
+	var parts := _make_modal("AddArmourDialog", "Add Armour", 520, close_add_dialog)
+	_dialog = parts[0]
+	var imp: VBoxContainer = parts[1]
+	imp.add_child(_small_label("Import a part (STL, OBJ, 3MF)"))
 	_import_slot = _option_row(imp, "Body part", _slot_labels(), 0)
 	_import_type = _option_row(imp, "Type", ArmourSlots.FIT_LABELS, 0)
 	_import_side = _option_row(imp, "Plate faces", SIDE_LABELS, 0)
@@ -283,38 +296,14 @@ func _build_dialog() -> void:
 	_dialog_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	imp.add_child(_dialog_status)
 
-	# --- Report ---
-	var rep := CollapsibleSection.add_to(box, "Scale report").content
-	var rep_scroll := ScrollContainer.new()
-	rep_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	rep_scroll.custom_minimum_size.y = 150
-	rep.add_child(rep_scroll)
-	_report = Label.new()
-	_report.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_report.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_report.theme_type_variation = "HintLabel"
-	rep_scroll.add_child(_report)
-	var rep_buttons := HBoxContainer.new()
-	var copy := Button.new()
-	copy.text = "Copy as CSV"
-	copy.pressed.connect(func() -> void:
-		DisplayServer.clipboard_set(layer.report_csv())
-		_dialog_status.text = "Report copied to the clipboard.")
-	rep_buttons.add_child(copy)
-	var save := Button.new()
-	save.text = "Save CSV..."
-	save.pressed.connect(_on_save_csv)
-	rep_buttons.add_child(save)
-	rep.add_child(rep_buttons)
-
 
 ## Opens the Add Armour dialog, or closes it if it is already open.
 func open_add_dialog() -> void:
 	if _dialog.visible:
 		close_add_dialog()
 		return
+	close_report_dialog()
 	_dialog_status.text = ""
-	_update_report()
 	_dialog.visible = true
 
 
@@ -326,6 +315,61 @@ func is_add_dialog_open() -> bool:
 	return _dialog.visible
 
 
+# --- Scale Report dialog ------------------------------------------------------
+
+## Scale, gap, orientation and fit check for every piece, with CSV export.
+func _build_report_dialog() -> void:
+	var parts := _make_modal("ScaleReportDialog", "Scale Report", 620, close_report_dialog)
+	_report_dialog = parts[0]
+	var box: VBoxContainer = parts[1]
+	var rep_scroll := ScrollContainer.new()
+	rep_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	rep_scroll.custom_minimum_size.y = 260
+	box.add_child(rep_scroll)
+	_report = Label.new()
+	_report.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_report.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_report.theme_type_variation = "HintLabel"
+	rep_scroll.add_child(_report)
+	var rep_buttons := HBoxContainer.new()
+	var copy := Button.new()
+	copy.text = "Copy as CSV"
+	copy.pressed.connect(func() -> void:
+		DisplayServer.clipboard_set(layer.report_csv())
+		_report_status.text = "Report copied to the clipboard.")
+	rep_buttons.add_child(copy)
+	var save := Button.new()
+	save.text = "Save CSV..."
+	save.pressed.connect(_on_save_csv)
+	rep_buttons.add_child(save)
+	_report_status = Label.new()
+	_report_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_report_status.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_report_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_report_status.theme_type_variation = "HintLabel"
+	rep_buttons.add_child(_report_status)
+	box.add_child(rep_buttons)
+
+
+## Opens the Scale Report dialog, or closes it if it is already open.
+func open_report_dialog() -> void:
+	if _report_dialog.visible:
+		close_report_dialog()
+		return
+	close_add_dialog()
+	_report_status.text = ""
+	_update_report()
+	_report_dialog.visible = true
+
+
+func close_report_dialog() -> void:
+	_report_dialog.visible = false
+
+
+func is_report_dialog_open() -> bool:
+	return _report_dialog.visible
+
+
 # --- Realign dialog ---------------------------------------------------------
 
 ## Opens the Realign dialog for the selected piece.
@@ -333,6 +377,7 @@ func open_realign_dialog() -> void:
 	if _selected == null:
 		return
 	close_add_dialog()
+	close_report_dialog()
 	var slot: Dictionary = layer.slots[_selected.slot_id]
 	var facing := layer.facing_vector(_selected)
 	var label := "Outside" if _selected.fit_type == ArmourSlots.FitType.PLATE else "Front"
@@ -358,8 +403,13 @@ func apply_theme_spec(spec: UiThemeSpec) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if _dialog and _dialog.visible and event.is_action_pressed("ui_cancel"):
+	if not event.is_action_pressed("ui_cancel"):
+		return
+	if _dialog and _dialog.visible:
 		close_add_dialog()
+		get_viewport().set_input_as_handled()
+	elif _report_dialog and _report_dialog.visible:
+		close_report_dialog()
 		get_viewport().set_input_as_handled()
 
 
@@ -729,9 +779,9 @@ func _on_save_csv() -> void:
 		var f := FileAccess.open(path, FileAccess.WRITE)
 		if f:
 			f.store_string(layer.report_csv())
-			_dialog_status.text = "Saved %s" % path.get_file()
+			_report_status.text = "Saved %s" % path.get_file()
 		else:
-			_dialog_status.text = "Could not save the report.")
+			_report_status.text = "Could not save the report.")
 	_save_dialog.popup_centered_ratio(0.7)
 
 
@@ -761,9 +811,10 @@ func show_status(text: String) -> void:
 	_status.visible = text != ""
 
 
-## Closes the Add Armour and Realign dialogs (before opening a project).
+## Closes the Add Armour, Scale Report and Realign dialogs (before opening a project).
 func close_dialogs() -> void:
 	close_add_dialog()
+	close_report_dialog()
 	if _realign.is_open():
 		_realign.close_dialog()
 

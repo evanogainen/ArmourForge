@@ -138,10 +138,13 @@ func _check_round_trip(dir: String, main: Node3D, ch: Character, layer: ArmourLa
 	var ui = main.get_node("UI/ArmourUI")
 	ui.open_add_dialog()
 	await process_frame
+	ui.open_report_dialog()
+	await process_frame
 
 	_check(menu.open_from(path), "opens the project")
 	await process_frame
-	_check(not ui.is_add_dialog_open(), "opening a project closes the Add Armour dialog")
+	_check(not ui.is_add_dialog_open() and not ui.is_report_dialog_open(),
+			"opening a project closes the Add Armour and Scale Report dialogs")
 	_check_character(ch)
 	_check(is_equal_approx(layer.gap_mm, 6.5) and layer.stretch, "fit settings restored")
 	_check(ui._gap_custom.value == 6.5 and ui._gap_preset.selected == 2 and ui._fit_mode.selected == 1,

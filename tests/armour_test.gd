@@ -281,7 +281,7 @@ func _check_gizmo(main: Node3D, layer: ArmourLayer) -> void:
 
 
 ## The right-hand panel: one row per piece, visibility toggles, delete, the
-## Add Armour dialog and folding sections.
+## Add Armour and Scale Report dialogs and folding sections.
 func _check_panel(main: Node3D, layer: ArmourLayer) -> void:
 	var ui = main.get_node("UI/ArmourUI")
 	var pieces := layer.pieces()
@@ -317,8 +317,26 @@ func _check_panel(main: Node3D, layer: ArmourLayer) -> void:
 	if add:
 		add.pressed.emit()
 	_check(ui.is_add_dialog_open(), "Add Armour opens the dialog")
+	_check(not ui.is_report_dialog_open(), "Scale Report dialog stays closed")
+	_check(ui._dialog.find_children("*", "Label", true, false).all(
+			func(l: Label) -> bool: return l != ui._report), "Add Armour has no scale report")
+
+	var rep: Button
+	for b in bar.find_children("*", "Button", true, false):
+		if b.text == "Scale Report":
+			rep = b
+	_check(rep != null, "top bar has a Scale Report button")
+	if rep:
+		rep.pressed.emit()
+	_check(ui.is_report_dialog_open() and not ui.is_add_dialog_open(),
+			"Scale Report opens its own dialog and closes Add Armour")
 	_check(ui._report.text.count("\n") == layer.pieces().size() - 1, "dialog shows the scale report")
-	ui.close_add_dialog()
+	var csv_buttons: Array = ui._report_dialog.find_children("*", "Button", true, false).filter(
+			func(b: Button) -> bool: return b.text in ["Copy as CSV", "Save CSV..."])
+	_check(csv_buttons.size() == 2, "report dialog has the copy and save CSV buttons")
+	if rep:
+		rep.pressed.emit()
+	_check(not ui.is_report_dialog_open(), "Scale Report button closes it again")
 
 	var sections := main.find_children("*", "CollapsibleSection", true, false)
 	_check(sections.size() >= 9, "panels use collapsible sections (%d)" % sections.size())

@@ -12,8 +12,8 @@ folds away when you click its header.
 
 ## Importing
 
-Press **Add Armour** in the top bar. The dialog has the import settings and
-the scale report; Esc, **Close** or a click outside it closes it.
+Press **Add Armour** in the top bar. The dialog has the import settings; Esc,
+**Close** or a click outside it closes it.
 
 1. Pick the **Body part**: helmet, gorget, the torso sections (cuirass all
    round, chest plate, back plate, abdomen, lower back, hips/faulds), and left
@@ -124,7 +124,8 @@ good enough for a few millimetres of clearance.
 
 ## Scale report
 
-The **Scale report**, in the Add Armour dialog, lists every part with its scale (one percentage if
+Press **Scale Report** in the top bar to open the report in its own dialog
+(Esc, **Close** or a click outside closes it). It lists every part with its scale (one percentage if
 it's even, otherwise X / Y / Z in the file's axes) and whether it collides,
 sits inside the air gap or is clear. **Copy
 as CSV** and **Save CSV...** give a table with the scale per axis, the scaled
