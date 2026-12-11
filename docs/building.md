@@ -73,10 +73,12 @@ Bump `application/file_version`, `product_version`, `short_version` and
 
 ## GitHub Actions
 
-`.github/workflows/build.yml` builds all three on Ubuntu. Run it from
-**Actions > Build > Run workflow**, or push a tag such as `v0.1.0`, which also
-creates a GitHub release with the three downloads attached. Each run's
-downloads are under the run's **Artifacts**.
+`.github/workflows/build.yml` builds all three on Ubuntu, but it **only runs
+when started by hand** (**Actions > Build > Run workflow**), since GitHub
+Actions minutes aren't budgeted for this repository. Pushing a tag doesn't
+start it; releases are made locally with `tools/package_release.sh` (above).
+If you run it on a tag such as `v0.1.0`, it also attaches the downloads to
+that release. Each run's downloads are under the run's **Artifacts**.
 
 Godot and the templates are cached between runs, so only the first run
 downloads them.

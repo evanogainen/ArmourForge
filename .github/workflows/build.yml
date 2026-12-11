@@ -1,14 +1,13 @@
 # Builds ArmourForge for Windows, Linux and macOS with Godot's export presets
-# (export_presets.cfg). Runs by hand (Actions > Build > Run workflow) or when a
-# tag like v0.1.0 is pushed; a tag also attaches the builds to a GitHub
-# release. macOS builds are signed and notarised only when the Apple secrets
-# below are set; otherwise they are ad-hoc signed (see docs/building.md).
+# (export_presets.cfg). Runs only by hand (Actions > Build > Run workflow),
+# because releases are made locally with tools/package_release.sh. Run on a
+# tag such as v0.1.0, it also attaches the builds to that release. macOS
+# builds are signed and notarised only when the Apple secrets below are set;
+# otherwise they are ad-hoc signed (see docs/building.md).
 name: Build
 
 on:
   workflow_dispatch:
-  push:
-    tags: ["v*"]
 
 permissions:
   contents: write

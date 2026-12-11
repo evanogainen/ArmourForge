@@ -209,8 +209,8 @@ Projects, CSV files and exported STLs go wherever you choose to save them.
 
 To make a build yourself, install the matching export templates in Godot
 (**Editor > Manage Export Templates**), then use **Project > Export**. Or run
-the Build workflow from the repository's Actions tab, or push a `v*` tag to
-also create a release.
+`tools/package_release.sh`, which exports all three systems and packages
+them for a release (see [docs/building.md](docs/building.md)).
 
 ## Licence
 
