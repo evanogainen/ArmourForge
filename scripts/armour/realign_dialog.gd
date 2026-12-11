@@ -106,6 +106,7 @@ func _build() -> void:
 	_viewport.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
 	_view.add_child(_viewport)
 	_build_scene()
+	resized.connect(_fit_view)
 	var views := HBoxContainer.new()
 	views.add_theme_constant_override("separation", 6)
 	left.add_child(views)
@@ -317,6 +318,15 @@ func apply_colours(guide: Color, text: Color, back: Color) -> void:
 ## slot frame, shown by the arrow, with its label (for example "Front").
 ## axis_along_limb: true for limb slots, so the line ends are named for the
 ## limb rather than up and down.
+## A bigger preview in a bigger window: the settings column stays 320 px and
+## the view takes what is left, from 540 x 480 up to 900 x 760.
+func _fit_view() -> void:
+	var room := size - Vector2(320.0 + 120.0, 220.0)
+	_view.custom_minimum_size = Vector2(
+			clampf(room.x, minf(540.0, maxf(room.x, 300.0)), 900.0),
+			clampf(room.y, minf(480.0, maxf(room.y, 260.0)), 760.0))
+
+
 func open(p: ArmourPiece, facing: Vector3, facing_label: String, axis_along_limb: bool) -> void:
 	piece = p
 	_title.text = "Realign: %s" % p.display_name()

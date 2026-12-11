@@ -1,18 +1,33 @@
 extends SceneTree
 ## Renders the creator wearing the sample armour:
-## godot --rendering-driver opengl3 -s res://tests/armour_screenshot.gd -- out.png [side] [male] [theme=scifi|fantasy] [dialog] [report] [project] [scale=<percent>]
+## godot --rendering-driver opengl3 -s res://tests/armour_screenshot.gd -- out.png [side] [male] [theme=scifi|fantasy] [dialog] [report] [realign] [project] [scale=<percent>]
+##     [size=WxH] [ui=<auto scale, as on a high-DPI screen>] [uisize=<UI size choice>]
 const Samples := preload("res://tools/make_sample_armour.gd")
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	var dir := OS.get_user_data_dir().path_join("armour_samples")
 	Samples.write_all(dir)
 	root.size = Vector2i(1600, 900)
+	for arg in args:
+		if arg.begins_with("size="):
+			var wh: PackedStringArray = arg.trim_prefix("size=").split("x")
+			root.size = Vector2i(wh[0].to_int(), wh[1].to_int())
+			DisplayServer.window_set_size(root.size)
+			for i in 3:
+				await process_frame
 	var main: Node3D = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 	await process_frame
 	for arg in args:
 		if arg.begins_with("theme="):
 			main.get_node("ThemeManager").set_theme(arg.trim_prefix("theme="), false)
+	var scaler: UiScale = main.get_node("UiScale")
+	for arg in args:
+		if arg.begins_with("ui="):
+			scaler.auto_scale = arg.trim_prefix("ui=").to_float()
+			scaler.apply()
+		elif arg.begins_with("uisize="):
+			scaler.set_user_scale(arg.trim_prefix("uisize=").to_float(), false)
 	var ch: Character = main.get_node("Character")
 	if "male" in args:
 		ch.measurements.set_sex(BodyMeasurements.Sex.MALE)
@@ -45,6 +60,9 @@ func _initialize() -> void:
 		main.get_node("UI/ArmourUI").open_add_dialog()
 	if "report" in args:
 		main.get_node("UI/ArmourUI").open_report_dialog()
+	if "realign" in args:
+		main.get_node("UI/ArmourUI").select(layer.pieces()[0])
+		main.get_node("UI/ArmourUI").open_realign_dialog()
 	for i in 10:
 		await process_frame
 	for arg in args:  # scroll the panel down to the scale boxes

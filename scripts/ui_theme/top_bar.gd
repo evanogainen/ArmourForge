@@ -75,6 +75,42 @@ func add_action(text: String, on_pressed: Callable) -> Button:
 	return b
 
 
+## The UI size picker at the far right ("UI 100%"), kept in step with the
+## Ctrl +, Ctrl - and Ctrl 0 shortcuts.
+func add_scale_picker(scaler: UiScale) -> OptionButton:
+	var row: HBoxContainer = get_child(0)
+	var gap := Control.new()
+	gap.custom_minimum_size.x = 10
+	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(gap)
+	var label := Label.new()
+	label.text = "UI"
+	label.theme_type_variation = "HintLabel"
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(label)
+	var pick := OptionButton.new()
+	pick.name = "UiSize"
+	pick.focus_mode = Control.FOCUS_NONE
+	pick.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	pick.tooltip_text = "Interface size. Shortcuts: Ctrl + and Ctrl - to change, Ctrl 0 to reset."
+	for s in UiScale.STEPS:
+		pick.add_item("%d%%" % roundi(s * 100.0))
+	pick.item_selected.connect(func(i: int) -> void: scaler.set_user_scale(UiScale.STEPS[i]))
+	row.add_child(pick)
+	var sync := func(_f: float = 0.0) -> void:
+		pick.select(UiScale._nearest_step(scaler.user_scale))
+	sync.call()
+	var shown := [scaler.user_scale]
+	scaler.scale_changed.connect(func(f: float) -> void:
+		sync.call()
+		if not is_equal_approx(shown[0], scaler.user_scale):
+			shown[0] = scaler.user_scale
+			var note := "" if f >= scaler.auto_scale * scaler.user_scale - 0.01 \
+					else " (limited by the window size)"
+			set_status("UI size %d%%%s" % [roundi(scaler.user_scale * 100.0), note]))
+	return pick
+
+
 ## A short message next to the action buttons, such as "Saved knight.armourforge".
 ## The full text shows as a tooltip when it doesn't fit.
 func set_status(text: String) -> void:

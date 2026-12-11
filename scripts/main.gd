@@ -13,6 +13,16 @@ func _ready() -> void:
 	ui.focus_requested.connect(camera.focus)
 	_setup_armour()
 	_setup_themes()
+	_setup_ui_scale()
+
+
+## Window size and UI scaling for the screen (scripts/ui_scale.gd), with the
+## UI size picker in the top bar.
+func _setup_ui_scale() -> void:
+	var scaler := UiScale.new()
+	scaler.name = "UiScale"
+	add_child(scaler)
+	$UI/TopBar.add_scale_picker(scaler)
 
 
 ## Armour import and fitting: a layer on the character and a panel on the

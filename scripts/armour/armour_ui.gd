@@ -61,6 +61,7 @@ var _scale_slider: HSlider   # logarithmic, same value as _scale_uniform
 var _scale_axes: Array[SpinBox] = []
 var _fit_info: Label
 var _report: Label
+var _report_scroll: ScrollContainer
 var _selected: ArmourPiece
 var _realign: ArmourRealignDialog
 
@@ -284,6 +285,9 @@ func _make_modal(node_name: String, title_text: String, width: float, on_close: 
 	var win := PanelContainer.new()
 	win.custom_minimum_size.x = width
 	center.add_child(win)
+	# Narrower than its usual width only when the window is too small for it.
+	root.resized.connect(func() -> void:
+		win.custom_minimum_size.x = minf(width, maxf(root.size.x - 32.0, 280.0)))
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 8)
 	win.add_child(box)
@@ -362,11 +366,14 @@ func _build_report_dialog() -> void:
 	rep_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	rep_scroll.custom_minimum_size.y = 260
 	box.add_child(rep_scroll)
+	_report_scroll = rep_scroll
+	_report_dialog.resized.connect(_fit_report)
 	_report = Label.new()
 	_report.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_report.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_report.theme_type_variation = "HintLabel"
 	rep_scroll.add_child(_report)
+	_report.resized.connect(_fit_report)  # its line count changes with its width
 	var rep_buttons := HBoxContainer.new()
 	var copy := Button.new()
 	copy.text = "Copy as CSV"
@@ -396,6 +403,7 @@ func open_report_dialog() -> void:
 	_report_status.text = ""
 	_update_report()
 	_report_dialog.visible = true
+	_fit_report.call_deferred()
 
 
 func close_report_dialog() -> void:
@@ -903,6 +911,7 @@ func _update_report() -> void:
 	var rows := layer.report()
 	if rows.is_empty():
 		_report.text = "No armour imported yet."
+		_fit_report.call_deferred()
 		return
 	var lines := PackedStringArray()
 	for r in rows:
@@ -929,6 +938,18 @@ func _update_report() -> void:
 					r.orientation_deg.x, r.orientation_deg.y, r.orientation_deg.z]
 		lines.append(line)
 	_report.text = "\n".join(lines)
+	_fit_report.call_deferred()
+
+
+## Grows the report list with the window (up to the length of the report),
+## so a tall window shows more rows before it scrolls.
+func _fit_report() -> void:
+	if _report_scroll == null or not _report_dialog.visible or _report.size.x < 50.0:
+		return
+	var room := _report_dialog.size.y - 180.0  # title, buttons and margins
+	var line := _report.get_line_height() + _report.get_theme_constant("line_spacing")
+	var want := _report.get_line_count() * line + 8.0
+	_report_scroll.custom_minimum_size.y = clampf(want, minf(200.0, room), maxf(room, 120.0))
 
 
 # --- Widgets ----------------------------------------------------------------
