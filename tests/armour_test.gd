@@ -1,0 +1,165 @@
+extends SceneTree
+## Armour import and fit test: godot --headless -s res://tests/armour_test.gd
+## Writes sample pieces in every format, imports them onto the MPFB body,
+## auto-fits them and checks the air gap. Exits non-zero on failure.
+
+const Samples := preload("res://tools/make_sample_armour.gd")
+
+var _failures := 0
+
+
+func _check(cond: bool, msg: String) -> void:
+	if not cond:
+		_failures += 1
+		printerr("FAIL: ", msg)
+	else:
+		print("ok   ", msg)
+
+
+func _initialize() -> void:
+	var dir := OS.get_user_data_dir().path_join("armour_test")
+	Samples.write_all(dir)
+	_check_importers(dir)
+
+	var main: Node3D = load("res://scenes/main.tscn").instantiate()
+	root.add_child(main)
+	await process_frame
+	var ch: Character = main.get_node("Character")
+	var layer: ArmourLayer = ch.get_node("Armour")
+	if not layer.has_body():
+		print("skip armour fitting (no MPFB body in assets/characters)")
+		quit(_failures)
+		return
+	await _check_fitting(dir, ch, layer)
+	print("\n%d failure(s)" % _failures)
+	quit(1 if _failures > 0 else 0)
+
+
+func _check_importers(dir: String) -> void:
+	var expected := Samples.vambrace().size()
+	var bin := ArmourMeshImporter.load_file(dir.path_join("vambrace.stl"))
+	_check(bin.ok and bin.triangles.size() == expected, "binary STL loads every triangle")
+	var ascii := ArmourMeshImporter.load_file(dir.path_join("greave_ascii.stl"))
+	_check(ascii.ok and ascii.triangles.size() == Samples.greave().size(), "ASCII STL loads")
+	var obj := ArmourMeshImporter.load_file(dir.path_join("helmet.obj"))
+	_check(obj.ok and obj.triangles.size() == Samples.helmet().size(), "OBJ loads")
+	_check(obj.up == ArmourMeshImporter.UpAxis.Y_UP, "OBJ defaults to Y up")
+	var tmf := ArmourMeshImporter.load_file(dir.path_join("chest_plate.3mf"))
+	_check(tmf.ok and tmf.triangles.size() == Samples.chest_plate().size(), "3MF loads")
+	_check(tmf.ok and tmf.units == ArmourMeshImporter.Units.MILLIMETRES, "3MF reads its unit")
+	var raw := Samples.chest_plate()
+	_check(tmf.ok and tmf.triangles[0].is_equal_approx(raw[0] + Vector3(0, 0, 50)),
+			"3MF build transform is applied")
+	_check(ArmourMeshImporter.guess_units(bin.triangles) == ArmourMeshImporter.Units.MILLIMETRES,
+			"mm file is detected as mm")
+	var metres := PackedVector3Array()
+	for v in bin.triangles:
+		metres.append(v / 1000.0)
+	_check(ArmourMeshImporter.guess_units(metres) == ArmourMeshImporter.Units.METRES,
+			"metre file is detected as metres")
+	var bad := ArmourMeshImporter.load_file(dir.path_join("missing.stl"))
+	_check(not bad.ok, "missing file reports an error")
+
+
+func _gap_ok(p: ArmourPiece, gap_mm: float, slack_mm: float) -> bool:
+	var c := p.clearance
+	if c.get("covered", 0) == 0:
+		return false
+	var lo: float = c.min * 1000.0
+	print("     %s on %s: scale %s, closest gap %.2f mm, mean %.2f mm, cells %d" % [
+			p.display_name(), p.slot_id, p.file_scale(), lo, c.mean * 1000.0, c.covered])
+	return lo >= gap_mm - 0.5 and lo <= gap_mm + slack_mm
+
+
+func _check_fitting(dir: String, ch: Character, layer: ArmourLayer) -> void:
+	for id in layer.slots:
+		_check(not layer.region(id).is_empty(), "body has a region for %s" % id)
+
+	layer.set_gap_mm(3.0)
+	var t0 := Time.get_ticks_msec()
+	var vam: Variant = layer.import_piece(dir.path_join("vambrace.stl"), "forearm_l",
+			ArmourSlots.FitType.ENCASING, "outer")
+	print("     vambrace fit took %d ms" % (Time.get_ticks_msec() - t0))
+	_check(vam is ArmourPiece, "vambrace imports onto the left forearm")
+	if not vam is ArmourPiece:
+		return
+	_check(_gap_ok(vam, 3.0, 2.0), "vambrace fits with a tight 3 mm gap")
+	_check(vam.scale_factors.x < 1.0, "oversized vambrace is scaled down")
+	var rows := layer.report()
+	_check(rows.size() == 1 and absf(rows[0].scale_x - vam.file_scale().x * 100.0) < 0.01,
+			"report gives the vambrace scale in percent")
+
+	layer.set_gap_mm(10.0)
+	layer.auto_fit(vam)
+	_check(_gap_ok(vam, 10.0, 2.5), "loose 10 mm gap refits the vambrace")
+
+	layer.set_gap_mm(6.0)
+	layer.stretch = true
+	layer.auto_fit(vam)
+	_check(_gap_ok(vam, 6.0, 2.5), "stretch-to-fit keeps the custom 6 mm gap")
+	_check(not is_equal_approx(vam.scale_factors.x, vam.scale_factors.z),
+			"stretch-to-fit scales the cross-section axes separately")
+	layer.stretch = false
+
+	var copy := layer.mirror_piece(vam)
+	_check(copy != null and copy.slot_id == "forearm_r", "mirror copies the vambrace to the right forearm")
+	if copy:
+		_check(copy.global_position.x < 0.0 and vam.global_position.x > 0.0,
+				"mirrored copy sits on the other side")
+		_check(copy.clearance.get("min", -1.0) > 0.0, "mirrored copy does not cut into the body")
+
+	var greave: Variant = layer.import_piece(dir.path_join("greave_ascii.stl"), "shin_r",
+			ArmourSlots.FitType.ENCASING, "front")
+	_check(greave is ArmourPiece and _gap_ok(greave, 6.0, 3.0), "tapered greave fits the right shin")
+
+	layer.set_gap_mm(3.0)
+	var helm: Variant = layer.import_piece(dir.path_join("helmet.obj"), "helmet",
+			ArmourSlots.FitType.ENCASING, "front")
+	_check(helm is ArmourPiece and _gap_ok(helm, 3.0, 2.0), "helmet (OBJ) fits the head")
+
+	var chest: Variant = layer.import_piece(dir.path_join("chest_plate.3mf"), "chest",
+			ArmourSlots.FitType.PLATE, "front")
+	_check(chest is ArmourPiece and _gap_ok(chest, 3.0, 1.0), "chest plate (3MF) sits 3 mm off the chest")
+	if chest is ArmourPiece:
+		_check(chest.global_position.z > ch.global_position.z, "chest plate is on the front")
+
+	var paul: Variant = layer.import_piece(dir.path_join("pauldron.stl"), "pauldron_l",
+			ArmourSlots.FitType.PLATE, "shoulder")
+	_check(paul is ArmourPiece and _gap_ok(paul, 3.0, 1.0), "pauldron sits on the left shoulder")
+
+	# Snap without fitting keeps the file's real size.
+	var raw: Variant = layer.import_piece(dir.path_join("vambrace.stl"), "upper_arm_r",
+			ArmourSlots.FitType.ENCASING, "outer", ArmourMeshImporter.Units.AUTO, -1, false)
+	_check(raw is ArmourPiece and raw.scale_factors == Vector3.ONE, "import without auto-fit keeps 100% scale")
+
+	# Manual nudge moves the piece and updates the gap.
+	var before: float = vam.clearance.min
+	vam.offset += Vector3(0.02, 0, 0)
+	layer.placement_edited(vam)
+	_check(vam.clearance.min < before, "nudging the vambrace sideways changes the gap")
+
+	# Body changes move pieces with their slot.
+	var helm_y: float = helm.global_position.y
+	ch.measurements.set_cm("height", 185.0)
+	layer.refresh()
+	_check(helm.global_position.y > helm_y + 0.05, "helmet follows a taller body")
+	layer.refit_on_change = true
+	layer.refresh()
+	_check(_gap_ok(helm, 3.0, 2.0), "refit on body change keeps the gap")
+
+	ch.measurements.set_sex(BodyMeasurements.Sex.MALE)
+	await process_frame
+	layer.refresh()
+	_check(_gap_ok(helm, 3.0, 2.0), "armour refits onto the male body")
+
+	var out := OS.get_user_data_dir().path_join("armour_test/vambrace_scaled.stl")
+	_check(vam.export_scaled_stl(out) == OK, "scaled STL exports")
+	var back := ArmourMeshImporter.load_file(out)
+	if back.ok:
+		var aabb := AABB(back.triangles[0], Vector3.ZERO)
+		for v in back.triangles:
+			aabb = aabb.expand(v)
+		_check(aabb.size.distance_to(vam.file_size_mm()) < 0.5, "exported STL has the scaled size")
+	var csv := layer.report_csv()
+	_check(csv.split("\n", false).size() == layer.pieces().size() + 1, "CSV report has a row per piece")
+	print(csv)

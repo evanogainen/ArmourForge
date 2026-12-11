@@ -6,6 +6,12 @@ extends Camera3D
 @export var distance := 3.2
 @export var min_distance := 0.6
 @export var max_distance := 6.0
+## Shifts the view sideways (times the distance) to clear side panels.
+@export var view_shift := 0.12:
+	set(v):
+		view_shift = v
+		if is_inside_tree():
+			_update()
 
 var _yaw := 0.0
 var _pitch := -0.08
@@ -44,4 +50,4 @@ func _update() -> void:
 	position = target + offset
 	look_at(target)
 	# Shift the view so the character sits to the right of the side panel.
-	h_offset = -distance * 0.12
+	h_offset = -distance * view_shift

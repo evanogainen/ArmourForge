@@ -1,0 +1,107 @@
+# Armour import and fitting
+
+The **Armour** panel on the right loads armour parts from STL, OBJ or 3MF
+files, puts them on a body part, fits them with an air gap and reports how
+much each file needs to be scaled to fit the character.
+
+## Importing
+
+1. Pick the **Body part**: helmet, gorget, the torso sections (cuirass all
+   round, chest plate, back plate, abdomen, lower back, hips/faulds), and left
+   or right shoulder, upper arm, elbow, forearm, hand, thigh, knee, lower leg
+   and foot.
+2. Pick the **Type**:
+   - **Encasing** pieces wrap around the body part (helmets, vambraces,
+     greaves, a full cuirass). They can be open at the back or have a face
+     opening.
+   - **Plate** pieces sit on one side. **Plate faces** says which way (front,
+     back, outer side, top, or shoulder for pauldrons).
+3. **File units**: Auto treats anything under 3 units across as metres and
+   everything else as millimetres. 3MF files say their unit, and Auto uses
+   it. **Up axis**: Auto means Z up for STL and 3MF (the 3D printing
+   convention) and Y up for OBJ. Models are expected to face front the way
+   Blender and most CAD tools do (−Y in a Z-up file).
+4. Press **Import armour file...** (you can pick several files at once).
+
+With **Auto-fit on import** on, the part is fitted straight away. With it
+off, it snaps onto the body part at the file's real size.
+
+Sample parts to try are in `samples/armour/` (regenerate with
+`godot --headless -s res://tools/make_sample_armour.gd`).
+
+## Adjusting
+
+Select a part in **Pieces** to change it:
+
+- **Position** in mm. X is across, Y runs along the body part (up the limb,
+  or up for the head and torso), Z is forward.
+- **Rotation** in degrees, around the same axes.
+- **Scale** overall, or per file axis X / Y / Z as a slicer shows them.
+- **Snap to body** puts it back in place at its current scale.
+- **Auto-fit** fits it again with the current air gap.
+- **Mirror to other side** copies a left part to the right (or the other way),
+  mirrored.
+- **Export scaled STL...** writes the part in mm with the fit scale applied,
+  in the file's original axes, ready for a slicer.
+
+The info under the buttons shows the scale, the scaled size and the gap to
+the skin (closest and average). It warns if the part cuts into the body.
+
+## Fitting
+
+- **Air gap**: Tight is 3 mm, Loose is 10 mm, or choose Custom and type a
+  value in mm. The gap is measured from the skin and the underwear.
+- **Scaling**: **Keep proportions** scales evenly. **Stretch to fit** lets an
+  encasing part's width and depth scale separately (and the height too, for
+  helmets and other round parts). Plates always scale evenly.
+- **Refit when the body changes** refits every part after a measurement or
+  body change. Without it, parts move with their body part and keep their
+  scale, and the gap readout updates.
+
+How it works: the body part's skin is cut out using the skeleton's skin
+weights. Around that part, the space is split into slices along the limb and
+sectors around it (or directions from the centre, for the head and joints).
+In each cell the outermost skin point is compared with the innermost armour
+surface point. Only cells the armour covers count.
+
+- An **encasing** part is centred on the body part, nudged around to find
+  the snuggest position, and scaled to the smallest size where every covered
+  cell has at least the air gap.
+- A **plate** is scaled to the width of the body part, then pushed out along
+  its facing direction until its closest point has the air gap.
+
+The gap is measured straight out from the centre of the limb or head, so it
+is a close approximation rather than the exact shortest distance, which is
+good enough for a few millimetres of clearance.
+
+## Scale report
+
+The **Scale report** lists every part with its scale (one percentage if
+it's even, otherwise X / Y / Z in the file's axes) and its closest gap. **Copy
+as CSV** and **Save CSV...** give a table with the scale per axis, the scaled
+size in mm and the closest and average gaps.
+
+## Limits
+
+- Large STL files (hundreds of thousands of triangles) take a few seconds to
+  load because the loaders are written in GDScript.
+- 3MF files that keep their meshes in separate model parts (the production
+  extension used by some slicer projects) are not read; export the plain
+  model from the slicer instead. Everything in one file becomes one part.
+- The body is fitted in its standing pose; parts are not yet animated with a
+  pose.
+- Armour is not saved between sessions yet.
+
+## Code
+
+| Path | What it is |
+| --- | --- |
+| `scripts/armour/mesh_importer.gd` | STL / OBJ / 3MF loaders, unit and axis conversion, STL export |
+| `scripts/armour/armour_slots.gd` | Body parts armour attaches to, by bone |
+| `scripts/armour/body_probe.gd` | Reads the current body shape and cuts out a body part |
+| `scripts/armour/armour_fitter.gd` | Gap measurement and auto-fit |
+| `scripts/armour/armour_piece.gd` | One imported part and its placement |
+| `scripts/armour/armour_layer.gd` | Keeps parts on the character, report and CSV |
+| `scripts/armour/armour_ui.gd` | The Armour panel |
+| `tests/armour_test.gd` | Headless test: `godot --headless -s res://tests/armour_test.gd` |
+| `tests/armour_screenshot.gd` | Renders the character wearing the sample parts |

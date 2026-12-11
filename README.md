@@ -67,3 +67,10 @@ MakeHuman's base mesh, targets and official system assets are CC0, and so are
 models exported from MakeHuman/MPFB. Community assets on the MakeHuman asset
 site carry their own licences (often CC-BY), so check each one and record it
 in `assets/LICENSES.md`.
+
+## Armour
+
+The **Armour** panel on the right imports armour parts from STL, OBJ or 3MF
+files onto the helmet, torso sections and limbs, fits them with a tight,
+loose or custom air gap, and reports the scale factor for each part. See
+[docs/armour.md](docs/armour.md).
