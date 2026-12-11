@@ -45,6 +45,19 @@ To add a theme, copy `scripts/ui_theme/themes/scifi_theme.gd`, change its
 theme styles through `theme_type_variation` names such as `SectionHeader`,
 `HintLabel` and `AccentButton` (listed in `ui_theme_builder.gd`).
 
+## Realigning armour
+
+Armour files are often modelled lying down or at an angle. Select a piece and
+press **Realign...** (or right-click it in the pieces list) to open it on its
+own with a guide line running top to bottom. Turn it (drag it, or use the
+Tip / Turn / Lean boxes and the ±5° / ±90° buttons) until the line runs
+through its middle the way the limb runs through it, with the arrow pointing
+out of the front (or the outside of a plate). **Guess from shape** lines up
+its longest direction for you. **Save orientation** stores it on the piece;
+snapping, auto-fit and mirroring then build on it, and the scale report lists
+it. It is also remembered for the file in `user://armour_orientations.cfg`,
+so importing the same file again starts from it.
+
 ## Tests
 
 ```sh

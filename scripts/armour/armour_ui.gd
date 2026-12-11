@@ -4,7 +4,8 @@ extends Control
 ## to show or hide it, and a right-click menu to delete it. Below the list are
 ## the selected piece's settings and the fit settings, all in sections that
 ## fold away. Importing and the scale report live in the "Add Armour" dialog
-## opened from the top bar (open_add_dialog).
+## opened from the top bar (open_add_dialog). "Realign..." opens the Realign
+## dialog (realign_dialog.gd) for the selected piece.
 
 signal focus_requested(y: float, distance: float)
 signal selection_changed(piece: ArmourPiece)
@@ -13,6 +14,7 @@ const GAP_PRESETS := ["Tight (3 mm)", "Loose (10 mm)", "Custom"]
 const SIDE_IDS := ["front", "back", "outer", "top", "shoulder"]
 const SIDE_LABELS := ["Front", "Back", "Outer side", "Top", "Shoulder (outer, up)"]
 const MENU_DELETE := 0
+const MENU_REALIGN := 1
 
 var layer: ArmourLayer
 
@@ -50,6 +52,7 @@ var _scale_axes: Array[SpinBox] = []
 var _fit_info: Label
 var _report: Label
 var _selected: ArmourPiece
+var _realign: ArmourRealignDialog
 
 
 func setup(l: ArmourLayer) -> void:
@@ -59,6 +62,9 @@ func setup(l: ArmourLayer) -> void:
 	layer.piece_updated.connect(_on_piece_updated)
 	_build()
 	_build_dialog()
+	_realign = ArmourRealignDialog.new()
+	_realign.saved.connect(_on_realign_saved)
+	add_child(_realign)
 	_rebuild_list()
 
 
@@ -97,6 +103,7 @@ func _build() -> void:
 	pieces.add_child(_status)
 
 	_menu = PopupMenu.new()
+	_menu.add_item("Realign...", MENU_REALIGN)
 	_menu.add_item("Delete", MENU_DELETE)
 	_menu.id_pressed.connect(_on_menu_id)
 	add_child(_menu)
@@ -142,6 +149,11 @@ func _build() -> void:
 	_detail.add_child(_small_label("Scale per file axis X / Y / Z (%)"))
 	_scale_axes = _vector_row(_detail, 10.0, 400.0, 0.1, "%", _on_axis_scale_changed)
 
+	var realign := Button.new()
+	realign.text = "Realign..."
+	realign.tooltip_text = "Turn the part so it lines up with the limb. Used for snapping and auto-fit."
+	realign.pressed.connect(open_realign_dialog)
+	_detail.add_child(realign)
 	var buttons := GridContainer.new()
 	buttons.columns = 2
 	_detail.add_child(buttons)
@@ -303,6 +315,37 @@ func close_add_dialog() -> void:
 
 func is_add_dialog_open() -> bool:
 	return _dialog.visible
+
+
+# --- Realign dialog ---------------------------------------------------------
+
+## Opens the Realign dialog for the selected piece.
+func open_realign_dialog() -> void:
+	if _selected == null:
+		return
+	close_add_dialog()
+	var slot: Dictionary = layer.slots[_selected.slot_id]
+	var facing := layer.facing_vector(_selected)
+	var label := "Outside" if _selected.fit_type == ArmourSlots.FitType.PLATE else "Front"
+	_realign.open(_selected, facing, label, slot.axis == "segment")
+
+
+func is_realign_dialog_open() -> bool:
+	return _realign.is_open()
+
+
+func _on_realign_saved(p: ArmourPiece, b: Basis, refit: bool) -> void:
+	if not is_instance_valid(p):
+		return
+	layer.set_orientation(p, b, refit)
+	_status.text = "Saved the orientation for %s." % p.display_name()
+	if p == _selected:
+		_sync_detail()
+
+
+## Theme colours for the parts of the UI drawn in 3D (the Realign view).
+func apply_theme_spec(spec: UiThemeSpec) -> void:
+	_realign.apply_theme_spec(spec)
 
 
 func _input(event: InputEvent) -> void:
@@ -510,6 +553,9 @@ func _on_row_input(event: InputEvent, p: ArmourPiece) -> void:
 func _on_menu_id(id: int) -> void:
 	if id == MENU_DELETE and is_instance_valid(_menu_piece):
 		delete_piece(_menu_piece)
+	elif id == MENU_REALIGN and is_instance_valid(_menu_piece):
+		_select(_menu_piece)
+		open_realign_dialog()
 	_menu_piece = null
 
 
@@ -593,7 +639,7 @@ func _on_axis_scale_changed(_v: float) -> void:
 
 func _on_snap() -> void:
 	if _selected:
-		_selected.rotation_deg = Vector3.ZERO
+		_selected.rotation_deg = Vector3.ZERO  # the saved orientation stays
 		layer.snap(_selected)
 
 
@@ -672,6 +718,11 @@ func _update_fit_info() -> void:
 	var sz := p.file_size_mm()
 	var text := "Scale: X %.1f%%  Y %.1f%%  Z %.1f%%\nSize: %.0f x %.0f x %.0f mm" % [
 			fs.x, fs.y, fs.z, sz.x, sz.y, sz.z]
+	if p.has_orientation():
+		var o := p.orientation_deg()
+		text += "\nRealigned: %.0f° / %.0f° / %.0f°" % [o.x, o.y, o.z]
+	else:
+		text += "\nNot realigned (as modelled)"
 	var c := p.clearance
 	if c.get("covered", 0) > 0:
 		text += "\nGap to skin: closest %.1f mm, average %.1f mm" % [c.min * 1000.0, c.mean * 1000.0]
@@ -696,7 +747,11 @@ func _update_report() -> void:
 			scale_text = "X %.1f%% Y %.1f%% Z %.1f%%" % [r.scale_x, r.scale_y, r.scale_z]
 		var gap_text := "no overlap with body" if is_nan(r.min_gap_mm) else \
 				("gap %.1f mm" % r.min_gap_mm if not r.intersects else "INTERSECTS %.1f mm" % -r.min_gap_mm)
-		lines.append("%s (%s): %s, %s" % [r.piece, r.slot, scale_text, gap_text])
+		var line := "%s (%s): %s, %s" % [r.piece, r.slot, scale_text, gap_text]
+		if r.oriented:
+			line += ", realigned %.0f° / %.0f° / %.0f°" % [
+					r.orientation_deg.x, r.orientation_deg.y, r.orientation_deg.z]
+		lines.append(line)
 	_report.text = "\n".join(lines)
 
 

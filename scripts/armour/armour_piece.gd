@@ -4,7 +4,11 @@ extends MeshInstance3D
 ##
 ## Placement is stored relative to the slot's frame (see BodyProbe.region), so
 ## the piece follows the body when measurements change:
-##   global = slot frame * (rotation, offset) * scale
+##   global = slot frame * (rotation * orientation, offset) * scale
+## `orientation` is set in the Realign dialog: it turns the file so the limb
+## runs along +Y through its middle and the front of the body is +Z. Snapping,
+## auto-fit and the gizmo all work on top of it, and `rotation_deg` is a
+## further tweak on the body.
 ## `scale_factors` is the scale applied to the file at its real size, so it is
 ## the number to scale the print by. It is in Godot axes; use
 ## `file_scale()` for the file's own X/Y/Z.
@@ -27,6 +31,7 @@ var side := "front"
 var scale_factors := Vector3.ONE
 var offset := Vector3.ZERO        # metres, slot frame
 var rotation_deg := Vector3.ZERO  # slot frame
+var orientation := Basis.IDENTITY # from the Realign dialog, see above
 var frame := Transform3D.IDENTITY
 
 ## Last measured gap: {min, mean, std, covered} in metres.
@@ -93,13 +98,34 @@ func display_name() -> String:
 
 
 func apply_placement() -> void:
-	var r := Basis.from_euler(rotation_deg * (PI / 180.0))
-	transform = frame * Transform3D(r, offset) * Transform3D(Basis.from_scale(scale_factors), Vector3.ZERO)
+	transform = frame * Transform3D(placement_basis(), offset) \
+			* Transform3D(Basis.from_scale(scale_factors), Vector3.ZERO)
 	changed.emit()
 
 
 func rotation_basis() -> Basis:
 	return Basis.from_euler(rotation_deg * (PI / 180.0))
+
+
+## Rotation from the file to the slot frame: the saved orientation, then the
+## hand-set rotation. Use this for fitting and measuring.
+func placement_basis() -> Basis:
+	return rotation_basis() * orientation
+
+
+func has_orientation() -> bool:
+	return not orientation.is_equal_approx(Basis.IDENTITY)
+
+
+## The saved orientation as X / Y / Z degrees (Godot's YXZ Euler order).
+func orientation_deg() -> Vector3:
+	return orientation.get_euler() * (180.0 / PI) + Vector3.ZERO  # no "-0.0"
+
+
+## The same orientation for the mirror image of this file.
+static func mirror_basis(b: Basis) -> Basis:
+	var m := Basis.from_scale(Vector3(-1, 1, 1))
+	return m * b * m
 
 
 ## Scale in the file's own axes, as a slicer would show it.

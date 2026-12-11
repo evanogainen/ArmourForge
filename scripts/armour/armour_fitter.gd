@@ -132,7 +132,13 @@ func fit_encasing(points: PackedVector3Array, rot: Basis, stretch: bool, extent:
 	if stretch:
 		# Shrink each axis on its own while the gap holds. Along a limb the
 		# length is left alone, since the gap does not depend on it.
-		var stretch_axes := [0, 2] if proj == "cyl" else [0, 1, 2]
+		# The file axis that runs along the limb is the one the rotation
+		# (saved orientation included) turns closest to the slot's up.
+		var stretch_axes := [0, 1, 2]
+		if proj == "cyl":
+			var along := (rot.transposed() * Vector3.UP).abs()
+			stretch_axes.erase(0 if along.x >= maxf(along.y, along.z)
+					else (1 if along.y >= along.z else 2))
 		for _pass in 2:
 			for i in stretch_axes:
 				var lo := scale[i] * 0.5

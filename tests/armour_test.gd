@@ -32,6 +32,7 @@ func _initialize() -> void:
 		return
 	await _check_fitting(dir, ch, layer)
 	await _check_gizmo(main, layer)
+	await _check_realign(dir, main, layer)
 	await _check_panel(main, layer)
 	print("\n%d failure(s)" % _failures)
 	quit(1 if _failures > 0 else 0)
@@ -282,3 +283,76 @@ func _check_panel(main: Node3D, layer: ArmourLayer) -> void:
 	_check(not s.panel.visible, "a section folds away")
 	s.collapsed = false
 	_check(s.panel.visible, "and opens again")
+
+
+## Realign dialog and saved orientation: a vambrace lying on its side fits
+## like the upright one once its orientation is saved, and the orientation
+## is mirrored, remembered for the file and shown in the report.
+func _check_realign(dir: String, main: Node3D, layer: ArmourLayer) -> void:
+	ArmourOrientationStore.path = OS.get_user_data_dir().path_join("armour_test/orientations.cfg")
+	DirAccess.remove_absolute(ArmourOrientationStore.path)
+	var path := dir.path_join("vambrace.stl")
+	var upright: ArmourPiece = layer.import_piece(path, "forearm_l", ArmourSlots.FitType.ENCASING, "outer")
+	_check(not upright.has_orientation(), "new file starts with no orientation")
+	var good := upright.file_scale().x
+
+	var lying: ArmourPiece = layer.import_piece(path, "forearm_l", ArmourSlots.FitType.ENCASING, "outer")
+	var tilt := Basis(Vector3.BACK, PI / 2.0)  # modelled lying along X
+	var tris := lying.triangles.duplicate()
+	for i in tris.size():
+		tris[i] = tilt * tris[i]
+	lying.set_triangles(tris)
+	layer.auto_fit(lying)
+	print("     upright scale %.3f, lying (not realigned) %.3f" % [good, lying.file_scale().x])
+	_check(absf(lying.file_scale().x - good) > 0.05, "a part lying on its side fits badly")
+
+	var ui = main.get_node("UI/ArmourUI")
+	ui.select(lying)
+	ui.open_realign_dialog()
+	_check(ui.is_realign_dialog_open(), "Realign opens the dialog for the selected piece")
+	var dlg: ArmourRealignDialog = ui._realign
+	await process_frame
+	dlg.guess_from_shape()
+	var along := dlg.orientation * tilt * Vector3.UP
+	_check(absf(along.y) > 0.98, "Guess from shape turns the long side onto the line (%.3f)" % along.y)
+	# Set it exactly, as a user would with the -90 button.
+	dlg.set_orientation(tilt.inverse())
+	dlg.drag_rotate(Vector2(30, 0))
+	_check(not dlg.orientation.is_equal_approx(tilt.inverse()), "dragging in the view turns the part")
+	dlg.set_orientation(tilt.inverse())
+	_check(is_equal_approx(dlg._spins[2].value, -90.0), "rotation boxes show the angle (%.1f)" % dlg._spins[2].value)
+	dlg.save_and_close()
+	_check(not ui.is_realign_dialog_open(), "Save orientation closes the dialog")
+	_check(lying.orientation.is_equal_approx(tilt.inverse()), "orientation is stored on the piece")
+	print("     realigned scale %.3f" % lying.file_scale().x)
+	_check(absf(lying.file_scale().x - good) < 0.02 and _gap_ok(lying, layer.gap_mm, 2.0),
+			"auto-fit uses the saved orientation")
+	var up_world := lying.global_basis.orthonormalized() * (tilt * Vector3.UP)
+	var limb := upright.global_basis.orthonormalized() * Vector3.UP
+	_check(absf(up_world.normalized().dot(limb.normalized())) > 0.98, "the part sits along the limb")
+	lying.rotation_deg = Vector3(0, 0, 10)
+	layer.snap(lying)
+	ui._on_snap()
+	_check(lying.orientation.is_equal_approx(tilt.inverse()) and lying.rotation_deg == Vector3.ZERO,
+			"Snap to body keeps the saved orientation")
+
+	var copy := layer.mirror_piece(lying)
+	_check(copy.orientation.is_equal_approx(ArmourPiece.mirror_basis(lying.orientation)),
+			"mirroring mirrors the orientation")
+	var csv := layer.report_csv()
+	_check(csv.contains("Realigned") and csv.contains(",yes,0.0,0.0,-90.0"), "CSV report has the orientation")
+	_check(ui._report.text.contains("realigned"), "scale report shows realigned pieces")
+
+	var again: ArmourPiece = layer.import_piece(path, "forearm_r", ArmourSlots.FitType.ENCASING, "outer")
+	_check(again.orientation.is_equal_approx(tilt.inverse()), "orientation is remembered for the file")
+	ArmourOrientationStore.path = "user://armour_test_orientations_unused.cfg"
+	DirAccess.remove_absolute(ArmourOrientationStore.path)
+	ui.open_realign_dialog()
+	var esc := InputEventAction.new()
+	esc.action = "ui_cancel"
+	esc.pressed = true
+	dlg._input(esc)
+	_check(not ui.is_realign_dialog_open(), "Escape closes the dialog")
+	for p in [upright, lying, copy, again]:
+		layer.remove_piece(p)
+	await process_frame

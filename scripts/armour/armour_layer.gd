@@ -83,6 +83,28 @@ func _extent(slot_id: String) -> float:
 	return maxf(s.x, s.z) if slots[slot_id].proj == "cyl" else maxf(s.x, maxf(s.y, s.z))
 
 
+## Saves the orientation set in the Realign dialog, remembers it for the
+## file, and puts the piece back on the body (auto-fit, or snap keeping its
+## scale). The hand-set rotation is cleared, since it was relative to the old
+## orientation.
+func set_orientation(piece: ArmourPiece, b: Basis, refit := true) -> void:
+	piece.orientation = b.orthonormalized()
+	piece.rotation_deg = Vector3.ZERO
+	ArmourOrientationStore.remember(piece)
+	if refit:
+		auto_fit(piece)
+	else:
+		snap(piece)
+
+
+## Which way the piece should face in the slot frame: the plate's facing
+## side for plates, the front of the body otherwise.
+func facing_vector(piece: ArmourPiece) -> Vector3:
+	if piece.fit_type == ArmourSlots.FitType.PLATE and not region(piece.slot_id).is_empty():
+		return _plate_normal(piece).normalized()
+	return Vector3.BACK
+
+
 ## Normal for plates in the slot frame.
 func _plate_normal(piece: ArmourPiece) -> Vector3:
 	var world := ArmourSlots.side_vector(slots[piece.slot_id], piece.side)
@@ -104,6 +126,7 @@ func import_piece(path: String, slot_id: String, fit_type: int, side: String,
 	piece.slot_id = slot_id
 	piece.fit_type = fit_type
 	piece.side = side
+	piece.orientation = ArmourOrientationStore.lookup(piece)
 	add_child(piece)
 	if auto_fit:
 		self.auto_fit(piece)
@@ -117,6 +140,8 @@ func import_piece(path: String, slot_id: String, fit_type: int, side: String,
 func reload_piece(piece: ArmourPiece, units: int, up: int) -> String:
 	var err := piece.load_from(piece.source_path, units, up, piece.mirrored)
 	if err == "":
+		# A new up axis turns the mesh, so the old orientation no longer fits.
+		piece.orientation = ArmourOrientationStore.lookup(piece)
 		snap(piece)
 	return err
 
@@ -142,6 +167,7 @@ func mirror_piece(piece: ArmourPiece) -> ArmourPiece:
 	copy.fit_type = piece.fit_type
 	copy.side = piece.side
 	copy.scale_factors = piece.scale_factors
+	copy.orientation = ArmourPiece.mirror_basis(piece.orientation)
 	# Mirror the placement across the body's midline (X in world terms).
 	copy.rotation_deg = Vector3(piece.rotation_deg.x, -piece.rotation_deg.y, -piece.rotation_deg.z)
 	add_child(copy)
@@ -176,7 +202,7 @@ func snap(piece: ArmourPiece) -> void:
 	piece.frame = r.frame
 	piece.offset = Vector3.ZERO
 	if piece.fit_type == ArmourSlots.FitType.PLATE:
-		var res := _fitter(piece.slot_id).fit_plate(piece.samples, piece.rotation_basis(),
+		var res := _fitter(piece.slot_id).fit_plate(piece.samples, piece.placement_basis(),
 				_plate_normal(piece), r.points, _uniform(piece.scale_factors))
 		piece.offset = res.offset
 	piece.apply_placement()
@@ -192,9 +218,9 @@ func auto_fit(piece: ArmourPiece) -> bool:
 	var f := _fitter(piece.slot_id)
 	var res: Dictionary
 	if piece.fit_type == ArmourSlots.FitType.PLATE:
-		res = f.fit_plate(piece.samples, piece.rotation_basis(), _plate_normal(piece), r.points)
+		res = f.fit_plate(piece.samples, piece.placement_basis(), _plate_normal(piece), r.points)
 	else:
-		res = f.fit_encasing(piece.samples, piece.rotation_basis(), stretch, _extent(piece.slot_id))
+		res = f.fit_encasing(piece.samples, piece.placement_basis(), stretch, _extent(piece.slot_id))
 	piece.scale_factors = res.scale
 	piece.offset = res.offset
 	piece.apply_placement()
@@ -207,7 +233,7 @@ func measure(piece: ArmourPiece) -> Dictionary:
 		piece.clearance = {}
 	else:
 		piece.clearance = _fitter(piece.slot_id).clearance(piece.samples,
-				piece.rotation_basis(), piece.scale_factors, piece.offset)
+				piece.placement_basis(), piece.scale_factors, piece.offset)
 	piece_updated.emit(piece)
 	return piece.clearance
 
@@ -256,6 +282,8 @@ func report() -> Array[Dictionary]:
 		var gap_mean: float = p.clearance.get("mean", INF)
 		rows.append({
 			"piece": p.display_name(),
+			"oriented": p.has_orientation(),
+			"orientation_deg": p.orientation_deg(),
 			"slot": slots[p.slot_id].label,
 			"type": ArmourSlots.FIT_LABELS[p.fit_type],
 			"scale_x": fs.x * 100.0, "scale_y": fs.y * 100.0, "scale_z": fs.z * 100.0,
@@ -270,10 +298,12 @@ func report() -> Array[Dictionary]:
 
 func report_csv() -> String:
 	var lines := PackedStringArray(["Piece,Slot,Type,Scale X %,Scale Y %,Scale Z %,"
-			+ "Width mm,Depth mm,Height mm,Min gap mm,Mean gap mm,Intersects"])
+			+ "Width mm,Depth mm,Height mm,Min gap mm,Mean gap mm,Intersects,"
+			+ "Realigned,Orientation X deg,Orientation Y deg,Orientation Z deg"])
 	for r in report():
-		lines.append("\"%s\",\"%s\",%s,%.2f,%.2f,%.2f,%.1f,%.1f,%.1f,%.1f,%.1f,%s" % [
+		var o: Vector3 = r.orientation_deg
+		lines.append("\"%s\",\"%s\",%s,%.2f,%.2f,%.2f,%.1f,%.1f,%.1f,%.1f,%.1f,%s,%s,%.1f,%.1f,%.1f" % [
 			r.piece, r.slot, r.type, r.scale_x, r.scale_y, r.scale_z,
 			r.size_mm.x, r.size_mm.y, r.size_mm.z, r.min_gap_mm, r.mean_gap_mm,
-			"yes" if r.intersects else "no"])
+			"yes" if r.intersects else "no", "yes" if r.oriented else "no", o.x, o.y, o.z])
 	return "\n".join(lines) + "\n"
